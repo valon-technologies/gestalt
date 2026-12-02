@@ -10,6 +10,13 @@ import (
 	"github.com/valon-technologies/gestalt/server/services/identity/principal"
 )
 
+type readOnlyInvocationKey struct{}
+
+// WithReadOnlyInvocation requires catalog metadata to declare the operation read-only.
+func WithReadOnlyInvocation(ctx context.Context) context.Context {
+	return context.WithValue(ctx, readOnlyInvocationKey{}, true)
+}
+
 func (b *Broker) appOperationPolicy(ctx context.Context, app string) (core.AppOperationPolicy, error) {
 	if b == nil || b.appOperationPolicies == nil {
 		return nil, nil
@@ -25,6 +32,9 @@ func (b *Broker) appOperationPolicy(ctx context.Context, app string) (core.AppOp
 // Remote providers still own their role evaluation, but local app-wide removal
 // and caller capabilities are enforced before delegation.
 func (b *Broker) authorizeInvocation(ctx context.Context, p *principal.Principal, prov core.Provider, app string, operation catalog.CatalogOperation) (context.Context, catalog.CatalogOperation, error) {
+	if readOnly, _ := ctx.Value(readOnlyInvocationKey{}).(bool); readOnly && !catalog.OperationIsReadOnly(operation) {
+		return ctx, operation, fmt.Errorf("%w: GET requires a read-only operation", ErrInvalidInvocation)
+	}
 	if operation.API != nil && operation.API.IsBrowserSession() {
 		if p == nil || p.Source != principal.SourceBrowserSession {
 			return ctx, operation, fmt.Errorf("%w: %s.%s requires a browser session", ErrAuthorizationDenied, app, operation.ID)

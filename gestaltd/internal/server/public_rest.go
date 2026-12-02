@@ -22,6 +22,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	gproto "google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func publicRESTOutgoingHeaderMatcher(key string) (string, bool) {
@@ -60,6 +61,12 @@ func buildPublicGateway(cfg publicGRPCConfig) (*publicrpc.InProcessConn, http.Ha
 	}
 	appServer := servers.App
 	if err := mux.HandlePath(http.MethodPost, "/api/v2/app/{app}/operations/{operation}", func(w http.ResponseWriter, r *http.Request, pathParams map[string]string) {
+		handleRESTInvoke(w, r, cfg.Transport, appServer, pathParams)
+	}); err != nil {
+		conn.Close()
+		return nil, nil, err
+	}
+	if err := mux.HandlePath(http.MethodGet, "/api/v2/app/{app}/operations/{operation}", func(w http.ResponseWriter, r *http.Request, pathParams map[string]string) {
 		handleRESTInvoke(w, r, cfg.Transport, appServer, pathParams)
 	}); err != nil {
 		conn.Close()
@@ -161,10 +168,24 @@ func handleRESTInvoke(
 	pathParams map[string]string,
 ) {
 	var protoReq proto.AppInvokeRequest
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		publicRESTErrorHandler(r.Context(), nil, nil, w, r, status.Errorf(codes.InvalidArgument, "%v", err))
-		return
+	var body []byte
+	if r.Method == http.MethodGet {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Add("Vary", "Cookie, Authorization")
+		if params := r.URL.Query().Get("params"); params != "" {
+			protoReq.Params = new(structpb.Struct)
+			if err := protojson.Unmarshal([]byte(params), protoReq.Params); err != nil {
+				publicRESTErrorHandler(r.Context(), nil, nil, w, r, status.Errorf(codes.InvalidArgument, "%v", err))
+				return
+			}
+		}
+	} else {
+		var err error
+		body, err = io.ReadAll(r.Body)
+		if err != nil {
+			publicRESTErrorHandler(r.Context(), nil, nil, w, r, status.Errorf(codes.InvalidArgument, "%v", err))
+			return
+		}
 	}
 	if len(body) > 0 {
 		if err := protojson.Unmarshal(body, &protoReq); err != nil {
@@ -180,6 +201,9 @@ func handleRESTInvoke(
 	}
 
 	ctx := invocation.WithInvocationSurface(publicrpc.WithPublicOrigin(r.Context(), invokeFullMethod), invocation.InvocationSurfaceHTTP)
+	if r.Method == http.MethodGet {
+		ctx = invocation.WithReadOnlyInvocation(ctx)
+	}
 	existingMD, _ := metadata.FromIncomingContext(r.Context())
 	ctx = metadata.NewIncomingContext(ctx, metadata.Join(
 		existingMD,
@@ -223,6 +247,19 @@ func handleRESTInvoke(
 	}
 	if outcome.IsStream() {
 		writeStreamingOperationResult(w, r, outcome.Stream)
+		return
+	}
+	if r.Method == http.MethodGet {
+		// Providers opt successful reads into browser caching through their response headers.
+		if result := outcome.Unary; result != nil && result.Status >= 200 && result.Status < 300 {
+			for name := range result.Headers {
+				if strings.EqualFold(name, "Cache-Control") {
+					w.Header().Del("Cache-Control")
+					break
+				}
+			}
+		}
+		writeOperationResult(w, outcome.Unary)
 		return
 	}
 	writeUnaryOperationResultJSON(w, outcome.Unary)
