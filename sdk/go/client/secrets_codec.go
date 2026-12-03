@@ -45,3 +45,41 @@ func FromWireGetSecretResponse(value *proto.GetSecretResponse) *GetSecretRespons
 	}
 	return out
 }
+
+func ToWirePutSecretRequest(value *PutSecretRequest) *proto.PutSecretRequest {
+	if value == nil {
+		return nil
+	}
+	out := &proto.PutSecretRequest{
+		Name:       value.Name,
+		Ciphertext: value.Ciphertext,
+	}
+	return out
+}
+
+func FromWirePutSecretRequest(value *proto.PutSecretRequest) *PutSecretRequest {
+	if value == nil {
+		return nil
+	}
+	out := &PutSecretRequest{
+		Name:       value.Name,
+		Ciphertext: value.Ciphertext,
+	}
+	return out
+}
+
+func ToWirePutSecretResponse(value *PutSecretResponse) *proto.PutSecretResponse {
+	if value == nil {
+		return nil
+	}
+	out := &proto.PutSecretResponse{}
+	return out
+}
+
+func FromWirePutSecretResponse(value *proto.PutSecretResponse) *PutSecretResponse {
+	if value == nil {
+		return nil
+	}
+	out := &PutSecretResponse{}
+	return out
+}

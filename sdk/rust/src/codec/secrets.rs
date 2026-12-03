@@ -3,7 +3,7 @@
 //! Generated wire conversions for secrets.proto.
 
 use crate::generated::v1;
-use crate::secrets::{GetSecretRequest, GetSecretResponse};
+use crate::secrets::{GetSecretRequest, GetSecretResponse, PutSecretRequest, PutSecretResponse};
 
 /// Converts a native `GetSecretRequest` to its wire message.
 pub(crate) fn to_wire_get_secret_request(value: GetSecretRequest) -> v1::GetSecretRequest {
@@ -13,4 +13,17 @@ pub(crate) fn to_wire_get_secret_request(value: GetSecretRequest) -> v1::GetSecr
 /// Converts a wire `GetSecretResponse` to its native message.
 pub(crate) fn from_wire_get_secret_response(value: v1::GetSecretResponse) -> GetSecretResponse {
     GetSecretResponse { value: value.value }
+}
+
+/// Converts a native `PutSecretRequest` to its wire message.
+pub(crate) fn to_wire_put_secret_request(value: PutSecretRequest) -> v1::PutSecretRequest {
+    v1::PutSecretRequest {
+        name: value.name,
+        ciphertext: value.ciphertext,
+    }
+}
+
+/// Converts a wire `PutSecretResponse` to its native message.
+pub(crate) fn from_wire_put_secret_response(_value: v1::PutSecretResponse) -> PutSecretResponse {
+    PutSecretResponse {}
 }

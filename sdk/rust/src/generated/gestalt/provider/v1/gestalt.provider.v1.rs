@@ -3707,6 +3707,18 @@ pub struct GetSecretResponse {
     #[prost(string, tag = "1")]
     pub value: ::prost::alloc::string::String,
 }
+/// PutSecretRequest stores one secret as ciphertext already encrypted by the
+/// caller. The provider never sees plaintext.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PutSecretRequest {
+    #[prost(string, tag = "1")]
+    pub name: ::prost::alloc::string::String,
+    #[prost(bytes = "vec", tag = "2")]
+    pub ciphertext: ::prost::alloc::vec::Vec<u8>,
+}
+/// PutSecretResponse is empty; success is the absence of an error.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PutSecretResponse {}
 /// HelloWorldRequest carries no input fields. It exists to exercise the
 /// provider-kind-specific request/response path.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]

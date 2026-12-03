@@ -229,6 +229,9 @@ func run(ctx context.Context, cfg *config.Config, result *bootstrap.Result, gest
 		baseConfig.ManagedSecretCipher = cipher
 		slog.Info("managed secrets encryption enabled", "kmsKey", kmsKey)
 	}
+	if writer, ok := result.SecretManager.(core.SecretWriter); ok {
+		baseConfig.SecretWriter = writer
+	}
 	baseConfig.AppRegistryPublish = publishService
 	baseConfig.AppRegistryPublishAllowedApps = cfg.Server.AppRegistry.Publish.AllowedAppSet()
 	result.RegistryAppStartup = registryAppStartup(cfg, result, appRegistryReader)

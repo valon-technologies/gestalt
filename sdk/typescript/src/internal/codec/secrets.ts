@@ -3,7 +3,12 @@
 import { create } from "@bufbuild/protobuf";
 
 import * as wire from "../gen/v1/secrets_pb.ts";
-import type { GetSecretRequest, GetSecretResponse } from "../../secrets.ts";
+import type {
+  GetSecretRequest,
+  GetSecretResponse,
+  PutSecretRequest,
+  PutSecretResponse,
+} from "../../secrets.ts";
 import type { Init } from "../../rpc_support.ts";
 
 export function toWireGetSecretRequest(
@@ -36,4 +41,34 @@ export function fromWireGetSecretResponse(
   return {
     value: value.value,
   };
+}
+
+export function toWirePutSecretRequest(
+  value: Init<PutSecretRequest>,
+): wire.PutSecretRequest {
+  return create(wire.PutSecretRequestSchema, {
+    name: value.name ?? "",
+    ciphertext: value.ciphertext ?? new Uint8Array(),
+  });
+}
+
+export function fromWirePutSecretRequest(
+  value: wire.PutSecretRequest,
+): PutSecretRequest {
+  return {
+    name: value.name,
+    ciphertext: value.ciphertext,
+  };
+}
+
+export function toWirePutSecretResponse(
+  value: Init<PutSecretResponse>,
+): wire.PutSecretResponse {
+  return create(wire.PutSecretResponseSchema, {});
+}
+
+export function fromWirePutSecretResponse(
+  value: wire.PutSecretResponse,
+): PutSecretResponse {
+  return {};
 }

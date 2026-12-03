@@ -52,6 +52,8 @@ func runSecrets(args []string) error {
 		return runManagedSecretDescribe(args[1:])
 	case "retire":
 		return runManagedSecretRetire(args[1:])
+	case "sync":
+		return runManagedSecretSync(args[1:])
 	default:
 		return fmt.Errorf("unknown secrets command %q", args[0])
 	}
@@ -67,6 +69,7 @@ func printSecretsUsage(w io.Writer) {
 	writeUsageLine(w, "  list       List managed secret metadata; values are never returned")
 	writeUsageLine(w, "  describe   Show one secret's metadata and recent audit history")
 	writeUsageLine(w, "  retire     Mark a secret retired while retaining history")
+	writeUsageLine(w, "  sync       Push every active managed secret to the secrets provider")
 	writeUsageLine(w, "")
 	writeUsageLine(w, "Commands use GESTALT_URL/GESTALT_API_KEY or credentials from `gestalt init` and `gestalt auth login`.")
 	writeUsageLine(w, "Values are never accepted as command-line arguments.")
@@ -135,6 +138,14 @@ func printManagedSecretWriteResponse(w io.Writer, response managedSecretWriteRes
 	if response.GeneratedValue != "" {
 		_, _ = fmt.Fprintln(w, "Generated value (shown once):")
 		_, _ = fmt.Fprintln(w, response.GeneratedValue)
+	}
+	switch response.RuntimeSync {
+	case "synced":
+		_, _ = fmt.Fprintln(w, "Runtime sync: synced to the secrets provider")
+	case "failed":
+		_, _ = fmt.Fprintln(w, "Runtime sync: FAILED. Config secret references will not see this value. Run `gestaltd secrets sync`.")
+	default:
+		_, _ = fmt.Fprintln(w, "Runtime sync: not supported by the secrets provider; config secret references will not see this value")
 	}
 	if response.RolloutRequired {
 		_, _ = fmt.Fprintln(w, "Rollout required: yes")
@@ -278,6 +289,31 @@ func runManagedSecretRetire(args []string) error {
 		return fmt.Errorf("failed to retire managed secret %s: %w", name, err)
 	}
 	_, _ = fmt.Fprintf(os.Stdout, "Retired %s\n", name)
+	return nil
+}
+
+func runManagedSecretSync(args []string) error {
+	fs := flag.NewFlagSet("gestaltd secrets sync", flag.ContinueOnError)
+	fs.Usage = func() { printSimpleUsage(fs.Output(), "gestaltd secrets sync") }
+	if err := parseInterspersed(fs, args); err != nil {
+		return err
+	}
+	if len(fs.Args()) != 0 {
+		return fmt.Errorf("sync takes no arguments")
+	}
+
+	client, err := newManagedSecretClient()
+	if err != nil {
+		return err
+	}
+	var response managedSecretSyncResponse
+	if err := client.post(context.Background(), managedSecretsAdminPath+"/sync", map[string]any{}, &response); err != nil {
+		return fmt.Errorf("failed to sync managed secrets: %w", err)
+	}
+	_, _ = fmt.Fprintf(os.Stdout, "Synced %d secret(s)\n", len(response.Synced))
+	if len(response.Failed) > 0 {
+		return fmt.Errorf("failed to sync: %s", strings.Join(response.Failed, ", "))
+	}
 	return nil
 }
 
@@ -432,6 +468,12 @@ type managedSecretWriteResponse struct {
 	Version         managedSecretVersionSummary `json:"version"`
 	GeneratedValue  string                      `json:"generatedValue,omitempty"`
 	RolloutRequired bool                        `json:"rolloutRequired"`
+	RuntimeSync     string                      `json:"runtimeSync"`
+}
+
+type managedSecretSyncResponse struct {
+	Synced []string `json:"synced"`
+	Failed []string `json:"failed"`
 }
 
 func printManagedSecretRows(w io.Writer, rows []managedSecretSummary) {
