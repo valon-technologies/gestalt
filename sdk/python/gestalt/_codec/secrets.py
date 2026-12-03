@@ -32,3 +32,25 @@ def from_wire_get_secret_response(value: Any) -> native.GetSecretResponse:
     return native.GetSecretResponse(
         value=value.value,
     )
+
+
+def to_wire_put_secret_request(value: native.PutSecretRequest) -> Any:
+    return _secrets_pb2.PutSecretRequest(
+        name=value.name,
+        ciphertext=value.ciphertext,
+    )
+
+
+def from_wire_put_secret_request(value: Any) -> native.PutSecretRequest:
+    return native.PutSecretRequest(
+        name=value.name,
+        ciphertext=value.ciphertext,
+    )
+
+
+def to_wire_put_secret_response(_value: native.PutSecretResponse) -> Any:
+    return _secrets_pb2.PutSecretResponse()
+
+
+def from_wire_put_secret_response(_value: Any) -> native.PutSecretResponse:
+    return native.PutSecretResponse()

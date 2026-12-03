@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file v1/secrets.proto.
  */
 export const file_v1_secrets: GenFile = /*@__PURE__*/
-  fileDesc("ChB2MS9zZWNyZXRzLnByb3RvEhNnZXN0YWx0LnByb3ZpZGVyLnYxIiAKEEdldFNlY3JldFJlcXVlc3QSDAoEbmFtZRgBIAEoCSItChFHZXRTZWNyZXRSZXNwb25zZRINCgV2YWx1ZRgBIAEoCToJmrUYBXZhbHVlMm8KB1NlY3JldHMSZAoJR2V0U2VjcmV0EiUuZ2VzdGFsdC5wcm92aWRlci52MS5HZXRTZWNyZXRSZXF1ZXN0GiYuZ2VzdGFsdC5wcm92aWRlci52MS5HZXRTZWNyZXRSZXNwb25zZSIIirUYBG5hbWViBnByb3RvMw", [file_v1_annotations]);
+  fileDesc("ChB2MS9zZWNyZXRzLnByb3RvEhNnZXN0YWx0LnByb3ZpZGVyLnYxIiAKEEdldFNlY3JldFJlcXVlc3QSDAoEbmFtZRgBIAEoCSItChFHZXRTZWNyZXRSZXNwb25zZRINCgV2YWx1ZRgBIAEoCToJmrUYBXZhbHVlIjQKEFB1dFNlY3JldFJlcXVlc3QSDAoEbmFtZRgBIAEoCRISCgpjaXBoZXJ0ZXh0GAIgASgMIhMKEVB1dFNlY3JldFJlc3BvbnNlMuMBCgdTZWNyZXRzEmQKCUdldFNlY3JldBIlLmdlc3RhbHQucHJvdmlkZXIudjEuR2V0U2VjcmV0UmVxdWVzdBomLmdlc3RhbHQucHJvdmlkZXIudjEuR2V0U2VjcmV0UmVzcG9uc2UiCIq1GARuYW1lEnIKCVB1dFNlY3JldBIlLmdlc3RhbHQucHJvdmlkZXIudjEuUHV0U2VjcmV0UmVxdWVzdBomLmdlc3RhbHQucHJvdmlkZXIudjEuUHV0U2VjcmV0UmVzcG9uc2UiFoq1GARuYW1lirUYCmNpcGhlcnRleHRiBnByb3RvMw", [file_v1_annotations]);
 
 /**
  * GetSecretRequest looks up one named secret.
@@ -52,6 +52,46 @@ export const GetSecretResponseSchema: GenMessage<GetSecretResponse> = /*@__PURE_
   messageDesc(file_v1_secrets, 1);
 
 /**
+ * PutSecretRequest stores one secret as ciphertext already encrypted by the
+ * caller. The provider never sees plaintext.
+ *
+ * @generated from message gestalt.provider.v1.PutSecretRequest
+ */
+export type PutSecretRequest = Message<"gestalt.provider.v1.PutSecretRequest"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: bytes ciphertext = 2;
+   */
+  ciphertext: Uint8Array;
+};
+
+/**
+ * Describes the message gestalt.provider.v1.PutSecretRequest.
+ * Use `create(PutSecretRequestSchema)` to create a new message.
+ */
+export const PutSecretRequestSchema: GenMessage<PutSecretRequest> = /*@__PURE__*/
+  messageDesc(file_v1_secrets, 2);
+
+/**
+ * PutSecretResponse is empty; success is the absence of an error.
+ *
+ * @generated from message gestalt.provider.v1.PutSecretResponse
+ */
+export type PutSecretResponse = Message<"gestalt.provider.v1.PutSecretResponse"> & {
+};
+
+/**
+ * Describes the message gestalt.provider.v1.PutSecretResponse.
+ * Use `create(PutSecretResponseSchema)` to create a new message.
+ */
+export const PutSecretResponseSchema: GenMessage<PutSecretResponse> = /*@__PURE__*/
+  messageDesc(file_v1_secrets, 3);
+
+/**
  * Secrets models the shared Gestalt secrets protocol.
  *
  * @generated from service gestalt.provider.v1.Secrets
@@ -64,6 +104,17 @@ export const Secrets: GenService<{
     methodKind: "unary";
     input: typeof GetSecretRequestSchema;
     output: typeof GetSecretResponseSchema;
+  },
+  /**
+   * PutSecret is optional. Providers that cannot store ciphertext return
+   * UNIMPLEMENTED.
+   *
+   * @generated from rpc gestalt.provider.v1.Secrets.PutSecret
+   */
+  putSecret: {
+    methodKind: "unary";
+    input: typeof PutSecretRequestSchema;
+    output: typeof PutSecretResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_v1_secrets, 0);

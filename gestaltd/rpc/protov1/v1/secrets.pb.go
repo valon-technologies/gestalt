@@ -111,6 +111,97 @@ func (x *GetSecretResponse) GetValue() string {
 	return ""
 }
 
+// PutSecretRequest stores one secret as ciphertext already encrypted by the
+// caller. The provider never sees plaintext.
+type PutSecretRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Ciphertext    []byte                 `protobuf:"bytes,2,opt,name=ciphertext,proto3" json:"ciphertext,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PutSecretRequest) Reset() {
+	*x = PutSecretRequest{}
+	mi := &file_v1_secrets_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PutSecretRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PutSecretRequest) ProtoMessage() {}
+
+func (x *PutSecretRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_secrets_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PutSecretRequest.ProtoReflect.Descriptor instead.
+func (*PutSecretRequest) Descriptor() ([]byte, []int) {
+	return file_v1_secrets_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *PutSecretRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PutSecretRequest) GetCiphertext() []byte {
+	if x != nil {
+		return x.Ciphertext
+	}
+	return nil
+}
+
+// PutSecretResponse is empty; success is the absence of an error.
+type PutSecretResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PutSecretResponse) Reset() {
+	*x = PutSecretResponse{}
+	mi := &file_v1_secrets_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PutSecretResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PutSecretResponse) ProtoMessage() {}
+
+func (x *PutSecretResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_secrets_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PutSecretResponse.ProtoReflect.Descriptor instead.
+func (*PutSecretResponse) Descriptor() ([]byte, []int) {
+	return file_v1_secrets_proto_rawDescGZIP(), []int{3}
+}
+
 var File_v1_secrets_proto protoreflect.FileDescriptor
 
 const file_v1_secrets_proto_rawDesc = "" +
@@ -119,9 +210,17 @@ const file_v1_secrets_proto_rawDesc = "" +
 	"\x10GetSecretRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"4\n" +
 	"\x11GetSecretResponse\x12\x14\n" +
-	"\x05value\x18\x01 \x01(\tR\x05value:\t\x9a\xb5\x18\x05value2o\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value:\t\x9a\xb5\x18\x05value\"F\n" +
+	"\x10PutSecretRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1e\n" +
+	"\n" +
+	"ciphertext\x18\x02 \x01(\fR\n" +
+	"ciphertext\"\x13\n" +
+	"\x11PutSecretResponse2\xe3\x01\n" +
 	"\aSecrets\x12d\n" +
-	"\tGetSecret\x12%.gestalt.provider.v1.GetSecretRequest\x1a&.gestalt.provider.v1.GetSecretResponse\"\b\x8a\xb5\x18\x04nameB\xd8\x01\n" +
+	"\tGetSecret\x12%.gestalt.provider.v1.GetSecretRequest\x1a&.gestalt.provider.v1.GetSecretResponse\"\b\x8a\xb5\x18\x04name\x12r\n" +
+	"\tPutSecret\x12%.gestalt.provider.v1.PutSecretRequest\x1a&.gestalt.provider.v1.PutSecretResponse\"\x16\x8a\xb5\x18\x04name\x8a\xb5\x18\n" +
+	"ciphertextB\xd8\x01\n" +
 	"\x17com.gestalt.provider.v1B\fSecretsProtoP\x01ZAgithub.com/valon-technologies/gestalt/server/rpc/protov1/v1;proto\xa2\x02\x03GPX\xaa\x02\x13Gestalt.Provider.V1\xca\x02\x13Gestalt\\Provider\\V1\xe2\x02\x1fGestalt\\Provider\\V1\\GPBMetadata\xea\x02\x15Gestalt::Provider::V1b\x06proto3"
 
 var (
@@ -136,16 +235,20 @@ func file_v1_secrets_proto_rawDescGZIP() []byte {
 	return file_v1_secrets_proto_rawDescData
 }
 
-var file_v1_secrets_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_v1_secrets_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_v1_secrets_proto_goTypes = []any{
 	(*GetSecretRequest)(nil),  // 0: gestalt.provider.v1.GetSecretRequest
 	(*GetSecretResponse)(nil), // 1: gestalt.provider.v1.GetSecretResponse
+	(*PutSecretRequest)(nil),  // 2: gestalt.provider.v1.PutSecretRequest
+	(*PutSecretResponse)(nil), // 3: gestalt.provider.v1.PutSecretResponse
 }
 var file_v1_secrets_proto_depIdxs = []int32{
 	0, // 0: gestalt.provider.v1.Secrets.GetSecret:input_type -> gestalt.provider.v1.GetSecretRequest
-	1, // 1: gestalt.provider.v1.Secrets.GetSecret:output_type -> gestalt.provider.v1.GetSecretResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
+	2, // 1: gestalt.provider.v1.Secrets.PutSecret:input_type -> gestalt.provider.v1.PutSecretRequest
+	1, // 2: gestalt.provider.v1.Secrets.GetSecret:output_type -> gestalt.provider.v1.GetSecretResponse
+	3, // 3: gestalt.provider.v1.Secrets.PutSecret:output_type -> gestalt.provider.v1.PutSecretResponse
+	2, // [2:4] is the sub-list for method output_type
+	0, // [0:2] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -163,7 +266,7 @@ func file_v1_secrets_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_v1_secrets_proto_rawDesc), len(file_v1_secrets_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

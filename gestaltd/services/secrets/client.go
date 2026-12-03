@@ -9,6 +9,8 @@ import (
 	proto "github.com/valon-technologies/gestalt/server/rpc/protov1/v1"
 	"github.com/valon-technologies/gestalt/server/services/egress"
 	"github.com/valon-technologies/gestalt/server/services/runtimehost"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type ExecConfig struct {
@@ -69,6 +71,22 @@ func (r *remoteSecretManager) GetSecret(ctx context.Context, name string) (strin
 	return resp.GetValue(), nil
 }
 
+// PutSecret stores caller-encrypted ciphertext. It returns
+// core.ErrSecretWriteUnsupported when the provider does not implement writes.
+func (r *remoteSecretManager) PutSecret(ctx context.Context, name string, ciphertext []byte) error {
+	ctx, cancel := runtimehost.ProviderCallContext(ctx)
+	defer cancel()
+
+	_, err := r.client.PutSecret(ctx, &proto.PutSecretRequest{Name: name, Ciphertext: ciphertext})
+	if status.Code(err) == codes.Unimplemented {
+		return core.ErrSecretWriteUnsupported
+	}
+	if err != nil {
+		return fmt.Errorf("put secret: %w", err)
+	}
+	return nil
+}
+
 func (r *remoteSecretManager) Close() error {
 	if r == nil || r.closer == nil {
 		return nil
@@ -77,3 +95,4 @@ func (r *remoteSecretManager) Close() error {
 }
 
 var _ core.SecretManager = (*remoteSecretManager)(nil)
+var _ core.SecretWriter = (*remoteSecretManager)(nil)
