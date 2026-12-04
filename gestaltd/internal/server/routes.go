@@ -204,6 +204,7 @@ func (s *Server) mountAdminAPIRoutes(r chi.Router) {
 			s.mountAdminMetricsRoutes(r)
 			s.mountAdminPlatformAdminsRoutes(r)
 			s.mountAdminAppMembersRoutes(r)
+			s.mountAdminAppsRoutes(r)
 			s.mountAdminUsersRoutes(r)
 			s.mountAdminManagedSecretRoutes(r)
 			s.mountAdminSCIMRoutes(r)
