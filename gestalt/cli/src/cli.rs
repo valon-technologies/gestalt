@@ -152,7 +152,7 @@ pub struct InvokeArgs {
     /// App name (e.g., github, slack)
     pub app: String,
 
-    /// Operation name segments joined by "." (e.g., "chat postMessage" or "chat.postMessage"). Omit to list available operations.
+    /// Operation name segments joined by "." (e.g., "chat postMessage" or "chat.postMessage"). Omit to list REST-visible operations (not the hosted MCP catalog).
     pub operation: Vec<String>,
 
     /// Parameters as key=value or key:=json pairs
