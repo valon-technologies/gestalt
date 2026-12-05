@@ -63,9 +63,9 @@ python -m gestalt._build
 ```
 
 With zero args the entrypoint derives the target from
-`pyproject.toml`'s `[tool.gestalt].provider`, the output path from
-`manifest.yaml#entrypoint.artifactPath`, the plugin name from the last segment
-of `manifest.yaml#source`, the runtime kind from `manifest.yaml#kind`
+`pyproject.toml`'s `[tool.gestalt].provider`, the output path
+(`.gestaltd/bin/<name>`) and the plugin name from the last segment of
+`manifest.yaml#source`, the runtime kind from `manifest.yaml#kind`
 (`app` maps to `integration`), and the target platform from the
 `GESTALT_TARGET_OS` / `GESTALT_TARGET_ARCH` env vars (falling back to the host
 platform). This lets a provider declare a fixed

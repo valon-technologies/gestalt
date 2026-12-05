@@ -289,12 +289,13 @@ authorization guidance.
       pyproject.toml
       manifest.yaml
       provider.py
-      scripts/
-        build-provider.sh
     ```
 
-    Keep Python dependency and package metadata in `pyproject.toml`; the
-    provider manifest points Gestalt at the built executable artifact:
+    Keep Python dependency and package metadata in `pyproject.toml`, and name
+    the module that exports the provider under `[tool.gestalt]`. The manifest
+    declares the install, build and run commands; Gestalt derives the build
+    output path from the manifest `source`, so the manifest does not declare
+    `entrypoint.artifactPath`:
 
     ```toml
     [project]
@@ -304,18 +305,18 @@ authorization guidance.
 
     [tool.uv]
     package = false
+
+    [tool.gestalt]
+    provider = "provider"
     ```
 
     ```yaml
+    install:
+      command: [uv, sync, --frozen]
     build:
-      command:
-        - ./scripts/build-provider.sh
-      inputs:
-        - pyproject.toml
-        - provider.py
-        - scripts
-    entrypoint:
-      artifactPath: .gestalt/build/slack
+      command: [uv, run, gestalt, build]
+    run:
+      command: [uv, run, gestalt, run, ., provider]
     ```
   </Tabs.Tab>
   <Tabs.Tab>
