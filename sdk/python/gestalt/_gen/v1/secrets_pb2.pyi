@@ -16,3 +16,15 @@ class GetSecretResponse(_message.Message):
     VALUE_FIELD_NUMBER: _ClassVar[int]
     value: str
     def __init__(self, value: _Optional[str] = ...) -> None: ...
+
+class PutSecretRequest(_message.Message):
+    __slots__ = ()
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    CIPHERTEXT_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    ciphertext: bytes
+    def __init__(self, name: _Optional[str] = ..., ciphertext: _Optional[bytes] = ...) -> None: ...
+
+class PutSecretResponse(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...

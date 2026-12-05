@@ -2,7 +2,10 @@
 
 //! Generated native types and clients for secrets.proto.
 
-use crate::codec::secrets::{from_wire_get_secret_response, to_wire_get_secret_request};
+use crate::codec::secrets::{
+    from_wire_get_secret_response, from_wire_put_secret_response, to_wire_get_secret_request,
+    to_wire_put_secret_request,
+};
 use crate::generated::v1;
 use crate::rpc_support::GestaltError;
 
@@ -25,6 +28,26 @@ pub struct GetSecretResponse {
     /// The `value` field.
     pub value: String,
 }
+
+/// PutSecretRequest stores one secret as ciphertext already encrypted by the
+/// caller. The provider never sees plaintext.
+///
+/// Native message type for `gestalt.provider.v1.PutSecretRequest`.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PutSecretRequest {
+    /// The `name` field.
+    pub name: String,
+    /// The `ciphertext` field.
+    pub ciphertext: Vec<u8>,
+}
+
+/// PutSecretResponse is empty; success is the absence of an error.
+///
+/// Native message type for `gestalt.provider.v1.PutSecretResponse`.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PutSecretResponse {}
 
 /// Secrets models the shared Gestalt secrets protocol.
 ///
@@ -73,5 +96,39 @@ impl Secrets {
         }
         let response = self.inner.get_secret(tonic_request).await?;
         Ok(from_wire_get_secret_response(response.into_inner()))
+    }
+
+    /// PutSecret is optional. Providers that cannot store ciphertext return
+    /// UNIMPLEMENTED.
+    ///
+    /// Calls `gestalt.provider.v1.Secrets.PutSecret`.
+    pub async fn put_secret(
+        &mut self,
+        name: String,
+        ciphertext: Vec<u8>,
+    ) -> Result<PutSecretResponse, GestaltError> {
+        let request = PutSecretRequest { name, ciphertext };
+        let mut tonic_request = tonic::Request::new(to_wire_put_secret_request(request));
+        if let Some(timeout) = self.timeout {
+            tonic_request.set_timeout(timeout);
+        }
+        let response = self.inner.put_secret(tonic_request).await?;
+        Ok(from_wire_put_secret_response(response.into_inner()))
+    }
+
+    /// PutSecret is optional. Providers that cannot store ciphertext return
+    /// UNIMPLEMENTED.
+    ///
+    /// Calls `gestalt.provider.v1.Secrets.PutSecret` with the full request and response messages.
+    pub async fn put_secret_raw(
+        &mut self,
+        request: PutSecretRequest,
+    ) -> Result<PutSecretResponse, GestaltError> {
+        let mut tonic_request = tonic::Request::new(to_wire_put_secret_request(request));
+        if let Some(timeout) = self.timeout {
+            tonic_request.set_timeout(timeout);
+        }
+        let response = self.inner.put_secret(tonic_request).await?;
+        Ok(from_wire_put_secret_response(response.into_inner()))
     }
 }
