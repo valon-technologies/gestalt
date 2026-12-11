@@ -27,6 +27,10 @@ type PrincipalClaims struct {
 	Scopes    []string
 	ClientID  string
 	Audience  []string
+	// Email and DisplayName carry the verified user identity so a provider called
+	// through this capability sees the same subject email as the original request.
+	Email       string `json:",omitempty"`
+	DisplayName string `json:",omitempty"`
 }
 
 type HostServiceRelayTokenManager struct {
@@ -103,10 +107,12 @@ func (m *HostServiceRelayTokenManager) MintToken(req HostServiceRelayTokenReques
 	var caller *PrincipalClaims
 	if req.Caller != nil {
 		caller = &PrincipalClaims{
-			SubjectID: strings.TrimSpace(req.Caller.SubjectID),
-			ClientID:  strings.TrimSpace(req.Caller.ClientID),
-			Scopes:    append([]string(nil), req.Caller.Scopes...),
-			Audience:  append([]string(nil), req.Caller.Audience...),
+			SubjectID:   strings.TrimSpace(req.Caller.SubjectID),
+			ClientID:    strings.TrimSpace(req.Caller.ClientID),
+			Scopes:      append([]string(nil), req.Caller.Scopes...),
+			Audience:    append([]string(nil), req.Caller.Audience...),
+			Email:       strings.TrimSpace(req.Caller.Email),
+			DisplayName: strings.TrimSpace(req.Caller.DisplayName),
 		}
 		if caller.SubjectID == "" {
 			caller = nil

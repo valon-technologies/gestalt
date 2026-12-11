@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	gestalt "github.com/valon-technologies/gestalt/sdk/go"
+	"github.com/valon-technologies/gestalt/server/core"
 	"github.com/valon-technologies/gestalt/server/services/identity/principal"
 	"github.com/valon-technologies/gestalt/server/services/invocation"
 	"github.com/valon-technologies/gestalt/server/services/runtimehost"
@@ -24,11 +25,16 @@ func ApplyCapability(ctx context.Context, target runtimehost.HostServiceRelayTar
 	if subjectID == "" {
 		return ctx
 	}
-	ctx = principal.WithPrincipal(ctx, &principal.Principal{
-		SubjectID: subjectID,
-		Scopes:    append([]string(nil), target.Caller.Scopes...),
-		ClientID:  strings.TrimSpace(target.Caller.ClientID),
-		Audience:  append([]string(nil), target.Caller.Audience...),
-	})
+	p := &principal.Principal{
+		SubjectID:   subjectID,
+		DisplayName: strings.TrimSpace(target.Caller.DisplayName),
+		Scopes:      append([]string(nil), target.Caller.Scopes...),
+		ClientID:    strings.TrimSpace(target.Caller.ClientID),
+		Audience:    append([]string(nil), target.Caller.Audience...),
+	}
+	if email := strings.TrimSpace(target.Caller.Email); email != "" || p.DisplayName != "" {
+		p.Identity = &core.UserIdentity{Email: email, DisplayName: p.DisplayName}
+	}
+	ctx = principal.WithPrincipal(ctx, p)
 	return gestalt.WithTrustedCallerSubject(ctx, subjectID)
 }

@@ -680,8 +680,15 @@ func principalRelayClaimsFromPrincipal(p *principal.Principal) *runtimehost.Prin
 		return nil
 	}
 	claims := &runtimehost.PrincipalClaims{
-		SubjectID: subjectID,
-		ClientID:  strings.TrimSpace(p.ClientID),
+		SubjectID:   subjectID,
+		ClientID:    strings.TrimSpace(p.ClientID),
+		DisplayName: strings.TrimSpace(p.DisplayName),
+	}
+	if p.Identity != nil {
+		claims.Email = strings.TrimSpace(p.Identity.Email)
+		if claims.DisplayName == "" {
+			claims.DisplayName = strings.TrimSpace(p.Identity.DisplayName)
+		}
 	}
 	if len(p.Scopes) > 0 {
 		claims.Scopes = append([]string(nil), p.Scopes...)

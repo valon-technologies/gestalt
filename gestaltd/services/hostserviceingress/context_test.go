@@ -73,3 +73,52 @@ func TestApplyCapabilityAllowsCallerDependentMethodAfterIngress(t *testing.T) {
 		t.Fatalf("principal.FromContext() = %#v, want user:alice", got)
 	}
 }
+
+func TestApplyCapabilityRestoresCallerIdentityAcrossTokenRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	manager, err := runtimehost.NewHostServiceRelayTokenManager([]byte("hostserviceingress-test-secret-01"))
+	if err != nil {
+		t.Fatalf("NewHostServiceRelayTokenManager: %v", err)
+	}
+	manager.SetCapabilityIngressDecorator(ApplyCapability)
+	token, err := manager.MintToken(runtimehost.HostServiceRelayTokenRequest{
+		AppName:      "demo-app",
+		Service:      "app",
+		MethodPrefix: "/" + proto.App_ServiceDesc.ServiceName + "/",
+		Caller: &runtimehost.PrincipalClaims{
+			SubjectID:   "user:alice",
+			Email:       "alice@example.com",
+			DisplayName: "Alice",
+		},
+	})
+	if err != nil {
+		t.Fatalf("MintToken: %v", err)
+	}
+	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(
+		runtimehost.HostServiceRelayTokenHeader, token,
+	))
+	ctx, err = manager.AuthenticateGRPC(ctx, "/"+proto.App_ServiceDesc.ServiceName+"/Invoke")
+	if err != nil {
+		t.Fatalf("AuthenticateGRPC: %v", err)
+	}
+	got := principal.FromContext(ctx)
+	if got == nil || got.Identity == nil {
+		t.Fatalf("principal.FromContext() = %#v, want caller identity", got)
+	}
+	if got.Identity.Email != "alice@example.com" || got.DisplayName != "Alice" {
+		t.Fatalf("caller identity = %q / %q, want alice@example.com / Alice", got.Identity.Email, got.DisplayName)
+	}
+}
+
+func TestApplyCapabilityLeavesIdentityEmptyWithoutCallerProfile(t *testing.T) {
+	t.Parallel()
+
+	ctx := ApplyCapability(context.Background(), runtimehost.HostServiceRelayTarget{
+		Caller: &runtimehost.PrincipalClaims{SubjectID: "service_account:bot"},
+	})
+	got := principal.FromContext(ctx)
+	if got == nil || got.Identity != nil {
+		t.Fatalf("principal.FromContext() = %#v, want no identity", got)
+	}
+}

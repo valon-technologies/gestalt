@@ -981,3 +981,18 @@ func TestRemoteProviderDeclaredWorkflowDefinitions(t *testing.T) {
 		t.Fatal("expected corrupt workflow_definition_specs to fail NewRemote")
 	}
 }
+
+func TestPrincipalRelayClaimsCarryCallerIdentity(t *testing.T) {
+	t.Parallel()
+
+	claims := principalRelayClaimsFromPrincipal(&principal.Principal{
+		SubjectID: "user:alice",
+		Identity:  &core.UserIdentity{Email: " alice@example.com ", DisplayName: "Alice"},
+	})
+	if claims == nil {
+		t.Fatal("principalRelayClaimsFromPrincipal() = nil")
+	}
+	if claims.Email != "alice@example.com" || claims.DisplayName != "Alice" {
+		t.Fatalf("claims identity = %q / %q, want alice@example.com / Alice", claims.Email, claims.DisplayName)
+	}
+}
