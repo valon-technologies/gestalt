@@ -242,6 +242,34 @@ apps:
 	}
 }
 
+func TestLoadConfigParsesAppLegacyAccessConversionFlag(t *testing.T) {
+	t.Parallel()
+
+	path := mustWriteConfigFile(t, `
+server:
+  encryptionKey: server-key
+apps:
+  converted:
+    source:
+      path: /tmp/manifest.yaml
+    legacyAccessConversion: true
+  default:
+    source:
+      path: /tmp/manifest.yaml
+`)
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.Apps["converted"].LegacyAccessConversion {
+		t.Fatal("expected apps.converted.legacyAccessConversion to be parsed")
+	}
+	if cfg.Apps["default"].LegacyAccessConversion {
+		t.Fatal("legacyAccessConversion must default to off")
+	}
+}
+
 func TestLoadConfigParsesAppHTTPSecuritySchemesAndBindings(t *testing.T) {
 	t.Parallel()
 

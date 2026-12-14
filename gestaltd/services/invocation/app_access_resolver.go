@@ -19,6 +19,9 @@ type AppAccessResolver struct {
 	logger  *slog.Logger
 	mu      sync.RWMutex
 	history core.OperationHistory
+	// converts limits conversion to the apps it returns true for. Nil converts
+	// every app that has history.
+	converts func(app string) bool
 	// noHistoryLogged holds the apps already reported as kept legacy for lack
 	// of any history, so the message appears once per app.
 	noHistoryLogged sync.Map
@@ -36,6 +39,14 @@ func (r *AppAccessResolver) SetOperationHistory(history core.OperationHistory) {
 	r.history = history
 }
 
+// SetConvertedApps limits conversion to the apps for which converts returns
+// true. Every other app keeps its legacy allow-lists authoritative.
+func (r *AppAccessResolver) SetConvertedApps(converts func(app string) bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.converts = converts
+}
+
 // Resolve returns the profile as it should be judged now. Apps whose
 // operations come from a session catalog are left alone because the static
 // catalog would silently drop decisions about them. Whenever the conversion
@@ -46,10 +57,14 @@ func (r *AppAccessResolver) Resolve(ctx context.Context, prov core.Provider, pro
 		return profile
 	}
 	var history core.OperationHistory
+	var converts func(app string) bool
 	if r != nil {
 		r.mu.RLock()
-		history = r.history
+		history, converts = r.history, r.converts
 		r.mu.RUnlock()
+	}
+	if converts != nil && !converts(prov.Name()) {
+		return profile
 	}
 	resolved, reason, err := core.ResolveLegacyAppAccessProfile(ctx, history, profile, prov.Catalog(), core.AppAccessDefaultsFor(prov))
 	log := r.log()

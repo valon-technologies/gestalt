@@ -233,3 +233,41 @@ func TestBrokerDeniesWhenStoredProfileCannotBeDecoded(t *testing.T) {
 	requireInvokeDenied(t, broker, p, upgradeListOp)
 	requireInvokeDenied(t, broker, p, upgradeLaterOp)
 }
+
+func TestBrokerConvertsLegacyProfileOnlyForAppsOptedIn(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		converts         func(app string) bool
+		wantLaterAllowed bool
+	}{
+		"opted in":         {converts: func(app string) bool { return app == appAccessDefaultsApp }, wantLaterAllowed: true},
+		"another app only": {converts: func(app string) bool { return app == "other" }, wantLaterAllowed: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := newLegacyUpgradeStore(upgradeListOp)
+			history := &fakeOperationHistory{ops: []string{upgradeListOp, upgradePostOp}, known: true}
+			svc := testutil.NewStubServices(t)
+			resolver := NewAppAccessResolver(nil)
+			resolver.SetOperationHistory(history)
+			resolver.SetConvertedApps(tc.converts)
+			broker := NewBroker(
+				testutil.NewProviderRegistry(t, upgradeProvider()),
+				svc.Users,
+				nil,
+				WithAppAccessProfiles(store),
+				WithAppAccessResolver(resolver),
+			)
+			p := appAccessDefaultsPrincipal()
+
+			requireInvokeAllowed(t, broker, p, upgradeListOp)
+			requireInvokeDenied(t, broker, p, upgradePostOp)
+			if tc.wantLaterAllowed {
+				requireInvokeAllowed(t, broker, p, upgradeLaterOp)
+			} else {
+				requireInvokeDenied(t, broker, p, upgradeLaterOp)
+			}
+		})
+	}
+}

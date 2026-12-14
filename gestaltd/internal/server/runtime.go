@@ -45,12 +45,27 @@ const (
 // already saved in the relative format readable.
 //
 // Re-enable only once a provider-side limit keeps the extra calls in bounds.
+// An app whose operations are safe to switch on can opt in alone with
+// legacyAccessConversion instead.
 const legacyAppAccessConversionEnv = "GESTALTD_LEGACY_APP_ACCESS_CONVERSION"
 
 // legacyAppAccessConversionEnabled reports whether this instance converts
 // legacy allow-lists. Off unless legacyAppAccessConversionEnv is set.
 func legacyAppAccessConversionEnabled() bool {
 	return os.Getenv(legacyAppAccessConversionEnv) != ""
+}
+
+// appsConvertingLegacyAccess returns the apps that opted in to converting
+// legacy allow-lists with legacyAccessConversion, independent of the
+// instance-wide legacyAppAccessConversionEnv.
+func appsConvertingLegacyAccess(apps map[string]*config.ProviderEntry) map[string]struct{} {
+	converted := make(map[string]struct{})
+	for name, entry := range apps {
+		if entry != nil && entry.LegacyAccessConversion {
+			converted[name] = struct{}{}
+		}
+	}
+	return converted
 }
 
 func httpCatalogConnectionMap(connMaps bootstrap.ConnectionMaps) map[string]string {
@@ -118,13 +133,18 @@ func run(ctx context.Context, cfg *config.Config, result *bootstrap.Result, gest
 	if err != nil {
 		return fmt.Errorf("resolve app registry heartbeat TTL: %w", err)
 	}
+	convertAllApps := legacyAppAccessConversionEnabled()
+	convertedApps := appsConvertingLegacyAccess(cfg.Apps)
 	switch {
 	case result.AppAccess == nil:
 		slog.ErrorContext(ctx, "app access resolver is not configured; legacy app access profiles stay unconverted")
-	case !legacyAppAccessConversionEnabled():
+	case !convertAllApps && len(convertedApps) == 0:
 		slog.InfoContext(ctx, "legacy app access conversion is off; stored allow-lists stay authoritative", "enable_with", legacyAppAccessConversionEnv)
 	default:
 		result.AppAccess.SetOperationHistory(appregistry.NewOperationHistory(appRegistryReader, cfg.AppRegistries, cfg.Apps, result.Services.AppVersionChangeRequests))
+		if !convertAllApps {
+			result.AppAccess.SetConvertedApps(func(app string) bool { _, ok := convertedApps[app]; return ok })
+		}
 	}
 	fleetProjector := &appregistry.FleetProjector{
 		ChangeRequests: result.Services.AppVersionChangeRequests,
