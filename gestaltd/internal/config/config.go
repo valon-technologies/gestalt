@@ -546,6 +546,11 @@ type ProviderEntry struct {
 	Runtime           *RuntimePlacementConfig       `yaml:"runtime,omitempty"`
 	Surfaces          *ProviderSurfaceOverrides     `yaml:"surfaces,omitempty"`
 	MCP               bool                          `yaml:"mcp,omitempty"`
+	// LegacyAccessConversion reads this app's legacy per-user allow-lists as
+	// decisions relative to its current defaults, so operations the app adds
+	// later turn on for users who saved before they existed. Off by default
+	// because it raises call volume on operations that become default-on.
+	LegacyAccessConversion bool `yaml:"legacyAccessConversion,omitempty"`
 
 	// Runtime-resolved fields (populated during init/bootstrap, not from YAML)
 	Command                    string                       `yaml:"-"`
