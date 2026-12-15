@@ -60,28 +60,10 @@ pub fn describe(
             )?;
             match fallback_cat.find_operation(operation) {
                 Some(op) => op.clone(),
-                None => {
-                    let available: Vec<&str> = fallback_cat
-                        .operations()
-                        .iter()
-                        .map(|o| o.id.as_str())
-                        .collect();
-                    bail!(
-                        "operation '{}' not found; available operations: {}",
-                        operation,
-                        available.join(", ")
-                    );
-                }
+                None => return Err(fallback_cat.operation_not_found(plugin, operation)),
             }
         }
-        None => {
-            let available: Vec<&str> = cat.operations().iter().map(|o| o.id.as_str()).collect();
-            bail!(
-                "operation '{}' not found; available operations: {}",
-                operation,
-                available.join(", ")
-            );
-        }
+        None => return Err(cat.operation_not_found(plugin, operation)),
     };
 
     match format {

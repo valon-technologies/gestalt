@@ -97,7 +97,12 @@ pub fn run(
         };
 
     match cat.resolve(&query) {
-        Ok(resolved) => handle_resolved(&cat, resolved, options),
+        Ok(resolved) => {
+            if cat.operations().is_empty() {
+                output::print_warning(&catalog::empty_catalog_diagnostic(plugin));
+            }
+            handle_resolved(&cat, resolved, options)
+        }
         Err(err)
             if !query.is_empty()
                 && (options.connection.is_some() || options.instance.is_some()) =>
@@ -195,6 +200,9 @@ pub fn list_operations_with_selector(
         app_errors::SelectorCommand::Invoke,
         catalog::fetch_catalog(client, plugin, connection, instance),
     )?;
+    if cat.operations().is_empty() {
+        output::print_warning(&catalog::empty_catalog_diagnostic(plugin));
+    }
     display_operations(cat.operations(), format, connection, instance)
 }
 

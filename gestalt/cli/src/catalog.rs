@@ -50,6 +50,25 @@ pub struct OperationsCatalog {
 }
 
 impl OperationsCatalog {
+    pub fn operation_not_found(&self, plugin: &str, operation: &str) -> anyhow::Error {
+        if self.operations.is_empty() {
+            return anyhow::anyhow!(
+                "operation '{}' not found in the REST catalog; {}",
+                operation,
+                empty_catalog_diagnostic(plugin)
+            );
+        }
+        anyhow::anyhow!(
+            "operation '{}' not found; available operations: {}",
+            operation,
+            self.operations
+                .iter()
+                .map(|op| op.id.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    }
+
     pub fn find_operation(&self, name: &str) -> Option<&CatalogOperation> {
         self.operations.iter().find(|op| op.id == name)
     }
@@ -94,6 +113,14 @@ impl OperationsCatalog {
 
         Ok(ResolvedOperation::Prefix(matches))
     }
+}
+
+pub fn empty_catalog_diagnostic(plugin: &str) -> String {
+    format!(
+        "No operations are visible through the REST API for app '{plugin}'. \
+         Use gestalt_search in a connected MCP client to discover MCP operations. \
+         The --connection option selects credentials for the REST request."
+    )
 }
 
 fn is_valid_operation_query(query: &str) -> bool {
