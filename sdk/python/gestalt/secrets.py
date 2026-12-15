@@ -28,6 +28,21 @@ class GetSecretResponse:
     value: str = ""
 
 
+@dataclass(frozen=True, slots=True)
+class PutSecretRequest:
+    """PutSecretRequest stores one secret as ciphertext already encrypted by the
+    caller. The provider never sees plaintext.
+    """
+
+    name: str = ""
+    ciphertext: bytes = b""
+
+
+@dataclass(frozen=True, slots=True)
+class PutSecretResponse:
+    """PutSecretResponse is empty; success is the absence of an error."""
+
+
 class Secrets:
     """Secrets models the shared Gestalt secrets protocol.
 
@@ -85,3 +100,32 @@ class Secrets:
             )
         )
         return _codec.from_wire_get_secret_response(response)
+
+    @overload
+    def put_secret(self, request: PutSecretRequest) -> PutSecretResponse: ...
+
+    @overload
+    def put_secret(
+        self, *, name: str = ..., ciphertext: bytes = ...
+    ) -> PutSecretResponse: ...
+
+    def put_secret(
+        self,
+        request: PutSecretRequest | None = None,
+        *,
+        name: str | None = None,
+        ciphertext: bytes | None = None,
+    ) -> PutSecretResponse:
+        """PutSecret is optional. Providers that cannot store ciphertext return
+        UNIMPLEMENTED.
+        """
+        if request is None:
+            request = PutSecretRequest(name=name or "", ciphertext=ciphertext or b"")
+        elif name is not None or ciphertext is not None:
+            raise ValueError("pass either request or keyword arguments, not both")
+        response = _support.call_unary(
+            lambda: self._stub.PutSecret(
+                _codec.to_wire_put_secret_request(request), timeout=self._timeout
+            )
+        )
+        return _codec.from_wire_put_secret_response(response)

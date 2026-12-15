@@ -12,7 +12,9 @@ import type { Client, Transport } from "@connectrpc/connect";
 import * as wire from "./internal/gen/v1/secrets_pb.ts";
 import {
   fromWireGetSecretResponse,
+  fromWirePutSecretResponse,
   toWireGetSecretRequest,
+  toWirePutSecretRequest,
 } from "./internal/codec/secrets.ts";
 import { callOptions, callUnary } from "./internal/codec/support.ts";
 import type { Init } from "./rpc_support.ts";
@@ -30,6 +32,20 @@ export interface GetSecretRequest {
 export interface GetSecretResponse {
   value: string;
 }
+
+/**
+ * PutSecretRequest stores one secret as ciphertext already encrypted by the
+ * caller. The provider never sees plaintext.
+ */
+export interface PutSecretRequest {
+  name: string;
+  ciphertext: Uint8Array;
+}
+
+/**
+ * PutSecretResponse is empty; success is the absence of an error.
+ */
+export interface PutSecretResponse {}
 
 /**
  * Secrets models the shared Gestalt secrets protocol.
@@ -69,5 +85,35 @@ export class Secrets {
       ),
     );
     return fromWireGetSecretResponse(response);
+  }
+
+  async putSecret(
+    name: string,
+    ciphertext: Uint8Array,
+  ): Promise<PutSecretResponse> {
+    const request = { name, ciphertext } satisfies Init<PutSecretRequest>;
+    const response = await callUnary(() =>
+      this.client.putSecret(
+        toWirePutSecretRequest(request),
+        callOptions(this.timeoutMs),
+      ),
+    );
+    return fromWirePutSecretResponse(response);
+  }
+
+  /**
+   * PutSecret is optional. Providers that cannot store ciphertext return
+   * UNIMPLEMENTED.
+   */
+  async putSecretRaw(
+    request: Init<PutSecretRequest>,
+  ): Promise<PutSecretResponse> {
+    const response = await callUnary(() =>
+      this.client.putSecret(
+        toWirePutSecretRequest(request),
+        callOptions(this.timeoutMs),
+      ),
+    );
+    return fromWirePutSecretResponse(response);
   }
 }

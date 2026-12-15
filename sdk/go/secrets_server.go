@@ -27,3 +27,17 @@ func (s *secretsServer) GetSecret(ctx context.Context, req *proto.GetSecretReque
 	}
 	return &proto.GetSecretResponse{Value: value}, nil
 }
+
+func (s *secretsServer) PutSecret(ctx context.Context, req *proto.PutSecretRequest) (*proto.PutSecretResponse, error) {
+	if req == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+	writer, ok := s.secrets.(SecretWriter)
+	if !ok {
+		return nil, status.Error(codes.Unimplemented, "secrets provider does not support put secret")
+	}
+	if err := writer.PutSecret(ctx, req.GetName(), req.GetCiphertext()); err != nil {
+		return nil, providerRPCError("put secret", err)
+	}
+	return &proto.PutSecretResponse{}, nil
+}

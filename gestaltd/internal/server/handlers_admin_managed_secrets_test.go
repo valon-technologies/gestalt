@@ -160,7 +160,7 @@ func TestAdminManagedSecretRoutes(t *testing.T) {
 	})
 }
 
-func managedSecretTestServer(t *testing.T, cipher server.ManagedSecretCipher, now time.Time) *httptest.Server {
+func managedSecretTestServer(t *testing.T, cipher server.ManagedSecretCipher, now time.Time, opts ...func(*server.Config)) *httptest.Server {
 	t.Helper()
 	svc := testutil.NewStubServices(t)
 	user := seedUserRecord(t, svc, "managed-secret-user", "managed-secret-user@example.test", time.Now())
@@ -183,6 +183,9 @@ func managedSecretTestServer(t *testing.T, cipher server.ManagedSecretCipher, no
 		cfg.Admin = server.AdminRouteConfig{AuthorizationPolicy: "gestalt", AuthorizationAction: "admin"}
 		cfg.ManagedSecretCipher = cipher
 		cfg.Now = func() time.Time { return now }
+		for _, opt := range opts {
+			opt(cfg)
+		}
 	})
 }
 

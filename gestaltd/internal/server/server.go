@@ -138,6 +138,7 @@ type Server struct {
 	managedSubjects               *coredata.ManagedSubjectService
 	managedSecrets                *coredata.ManagedSecretService
 	managedSecretCipher           ManagedSecretCipher
+	secretWriter                  core.SecretWriter
 	agent                         bootstrap.AgentControl
 	workflowSchedules             workflowmanager.Service
 	agentRuns                     agentmanager.Service
@@ -254,10 +255,14 @@ type Config struct {
 	OperationAccessChecker invocation.OperationAccessChecker
 	// UserLookup gates resolving other people's identities on an explicit
 	// employee operator role.
-	UserLookup                    UserLookupRouteConfig
-	AuditSink                     core.AuditSink
-	Services                      *coredata.Services
-	ManagedSecretCipher           ManagedSecretCipher
+	UserLookup          UserLookupRouteConfig
+	AuditSink           core.AuditSink
+	Services            *coredata.Services
+	ManagedSecretCipher ManagedSecretCipher
+	// SecretWriter receives managed secret ciphertext so config secret
+	// references resolve it at runtime. Nil when the secrets provider has no
+	// write support.
+	SecretWriter                  core.SecretWriter
 	Providers                     *registry.ProviderMap[core.Provider]
 	Agent                         bootstrap.AgentControl
 	AgentManager                  agentmanager.Service
@@ -538,6 +543,7 @@ func New(cfg Config) (*Server, error) {
 		managedSubjects:               managedSubjects,
 		managedSecrets:                managedSecrets,
 		managedSecretCipher:           managedSecretCipher,
+		secretWriter:                  cfg.SecretWriter,
 		agent:                         cfg.Agent,
 		agentRuns:                     cfg.AgentManager,
 		featureFlags:                  cfg.FeatureFlags,

@@ -40,6 +40,11 @@ class SecretsStub(object):
                 request_serializer=v1_dot_secrets__pb2.GetSecretRequest.SerializeToString,
                 response_deserializer=v1_dot_secrets__pb2.GetSecretResponse.FromString,
                 _registered_method=True)
+        self.PutSecret = channel.unary_unary(
+                '/gestalt.provider.v1.Secrets/PutSecret',
+                request_serializer=v1_dot_secrets__pb2.PutSecretRequest.SerializeToString,
+                response_deserializer=v1_dot_secrets__pb2.PutSecretResponse.FromString,
+                _registered_method=True)
 
 
 class SecretsServicer(object):
@@ -52,6 +57,14 @@ class SecretsServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def PutSecret(self, request, context):
+        """PutSecret is optional. Providers that cannot store ciphertext return
+        UNIMPLEMENTED.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_SecretsServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -59,6 +72,11 @@ def add_SecretsServicer_to_server(servicer, server):
                     servicer.GetSecret,
                     request_deserializer=v1_dot_secrets__pb2.GetSecretRequest.FromString,
                     response_serializer=v1_dot_secrets__pb2.GetSecretResponse.SerializeToString,
+            ),
+            'PutSecret': grpc.unary_unary_rpc_method_handler(
+                    servicer.PutSecret,
+                    request_deserializer=v1_dot_secrets__pb2.PutSecretRequest.FromString,
+                    response_serializer=v1_dot_secrets__pb2.PutSecretResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -89,6 +107,33 @@ class Secrets(object):
             '/gestalt.provider.v1.Secrets/GetSecret',
             v1_dot_secrets__pb2.GetSecretRequest.SerializeToString,
             v1_dot_secrets__pb2.GetSecretResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def PutSecret(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/gestalt.provider.v1.Secrets/PutSecret',
+            v1_dot_secrets__pb2.PutSecretRequest.SerializeToString,
+            v1_dot_secrets__pb2.PutSecretResponse.FromString,
             options,
             channel_credentials,
             insecure,

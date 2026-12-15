@@ -3,7 +3,9 @@ use std::sync::Arc;
 use tonic::{Request as GrpcRequest, Response as GrpcResponse, Status};
 
 use crate::generated::v1::secrets_server::Secrets as SecretsProviderGrpc;
-use crate::generated::v1::{GetSecretRequest, GetSecretResponse};
+use crate::generated::v1::{
+    GetSecretRequest, GetSecretResponse, PutSecretRequest, PutSecretResponse,
+};
 use crate::rpc_status::rpc_status;
 use crate::secrets_provider::SecretsProvider;
 
@@ -34,5 +36,15 @@ where
             .await
             .map_err(|error| rpc_status("get secret", error))?;
         Ok(GrpcResponse::new(GetSecretResponse { value }))
+    }
+
+    // PutSecret is optional and the Rust SDK has no writable provider trait yet.
+    async fn put_secret(
+        &self,
+        _request: GrpcRequest<PutSecretRequest>,
+    ) -> std::result::Result<GrpcResponse<PutSecretResponse>, Status> {
+        Err(Status::unimplemented(
+            "secrets provider does not support put secret",
+        ))
     }
 }

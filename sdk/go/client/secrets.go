@@ -23,6 +23,20 @@ type GetSecretResponse struct {
 	Value string
 }
 
+// PutSecretRequest is the native message type for gestalt.provider.v1.PutSecretRequest.
+//
+// PutSecretRequest stores one secret as ciphertext already encrypted by the
+// caller. The provider never sees plaintext.
+type PutSecretRequest struct {
+	Name       string
+	Ciphertext []byte
+}
+
+// PutSecretResponse is the native message type for gestalt.provider.v1.PutSecretResponse.
+//
+// PutSecretResponse is empty; success is the absence of an error.
+type PutSecretResponse struct{}
+
 // Secrets is the generated client for gestalt.provider.v1.Secrets.
 // Every transport error is converted to *GestaltError.
 //
@@ -54,4 +68,29 @@ func (c *Secrets) GetSecretRaw(ctx context.Context, request *GetSecretRequest) (
 		return nil, toGestaltError(err)
 	}
 	return FromWireGetSecretResponse(response), nil
+}
+
+// PutSecret is the ergonomic form of [Secrets.PutSecretRaw].
+//
+// PutSecret is optional. Providers that cannot store ciphertext return
+// UNIMPLEMENTED.
+func (c *Secrets) PutSecret(ctx context.Context, name string, ciphertext []byte) (*PutSecretResponse, error) {
+	request := &PutSecretRequest{Name: name, Ciphertext: ciphertext}
+	response, err := c.client.PutSecret(ctx, ToWirePutSecretRequest(request))
+	if err != nil {
+		return nil, toGestaltError(err)
+	}
+	return FromWirePutSecretResponse(response), nil
+}
+
+// PutSecretRaw is the faithful form of [Secrets.PutSecret].
+//
+// PutSecret is optional. Providers that cannot store ciphertext return
+// UNIMPLEMENTED.
+func (c *Secrets) PutSecretRaw(ctx context.Context, request *PutSecretRequest) (*PutSecretResponse, error) {
+	response, err := c.client.PutSecret(ctx, ToWirePutSecretRequest(request))
+	if err != nil {
+		return nil, toGestaltError(err)
+	}
+	return FromWirePutSecretResponse(response), nil
 }

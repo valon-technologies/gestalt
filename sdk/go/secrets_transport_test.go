@@ -75,3 +75,54 @@ func TestSecretsProviderRoundTrip(t *testing.T) {
 		t.Fatalf("GetSecret(nonexistent) code = %v, want NOT_FOUND", err)
 	}
 }
+
+type writableSecretsProvider struct {
+	stubSecretsProvider
+	written map[string][]byte
+}
+
+func (p *writableSecretsProvider) PutSecret(_ context.Context, name string, ciphertext []byte) error {
+	p.written[name] = ciphertext
+	return nil
+}
+
+func serveSecretsProvider(t *testing.T, provider gestalt.SecretsProvider) proto.SecretsClient {
+	t.Helper()
+	socket := newSocketPath(t, "secrets.sock")
+	t.Setenv(proto.EnvProviderSocket, socket)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	errCh := make(chan error, 1)
+	go func() { errCh <- gestalt.ServeSecretsProvider(ctx, provider) }()
+	t.Cleanup(func() {
+		cancel()
+		waitServeResult(t, errCh)
+	})
+	return proto.NewSecretsClient(newUnixConn(t, socket))
+}
+
+func TestSecretsProviderPutSecret(t *testing.T) {
+	provider := &writableSecretsProvider{written: map[string][]byte{}}
+	client := serveSecretsProvider(t, provider)
+
+	rpcCtx, rpcCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer rpcCancel()
+	_, err := client.PutSecret(rpcCtx, &proto.PutSecretRequest{Name: "slack-client-id", Ciphertext: []byte("ct")}, grpc.WaitForReady(true))
+	if err != nil {
+		t.Fatalf("PutSecret: %v", err)
+	}
+	if got := string(provider.written["slack-client-id"]); got != "ct" {
+		t.Fatalf("stored ciphertext = %q, want ct", got)
+	}
+}
+
+func TestSecretsProviderPutSecretUnimplementedWithoutWriter(t *testing.T) {
+	client := serveSecretsProvider(t, &stubSecretsProvider{})
+
+	rpcCtx, rpcCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer rpcCancel()
+	_, err := client.PutSecret(rpcCtx, &proto.PutSecretRequest{Name: "x", Ciphertext: []byte("ct")}, grpc.WaitForReady(true))
+	if s, ok := status.FromError(err); !ok || s.Code() != codes.Unimplemented {
+		t.Fatalf("PutSecret code = %v, want UNIMPLEMENTED", err)
+	}
+}

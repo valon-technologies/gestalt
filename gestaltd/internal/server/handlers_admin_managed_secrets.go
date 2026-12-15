@@ -1,15 +1,18 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/valon-technologies/gestalt/server/core"
 	"github.com/valon-technologies/gestalt/server/internal/coredata"
 )
 
@@ -70,6 +73,21 @@ type adminManagedSecretWriteResponse struct {
 	Version         adminManagedSecretAuditRowLike `json:"version"`
 	GeneratedValue  string                         `json:"generatedValue,omitempty"`
 	RolloutRequired bool                           `json:"rolloutRequired"`
+	// RuntimeSync reports whether the ciphertext reached the secrets provider
+	// that config secret references read. Run `gestaltd secrets sync` after a
+	// failed sync.
+	RuntimeSync string `json:"runtimeSync"`
+}
+
+const (
+	runtimeSyncSynced      = "synced"
+	runtimeSyncUnsupported = "unsupported"
+	runtimeSyncFailed      = "failed"
+)
+
+type adminManagedSecretSyncResponse struct {
+	Synced []string `json:"synced"`
+	Failed []string `json:"failed"`
 }
 
 // adminManagedSecretAuditRowLike intentionally omits ciphertext and its hash.
@@ -107,6 +125,7 @@ func (s *Server) mountAdminManagedSecretRoutes(r chi.Router) {
 	r.Get("/managed-secrets/{name}/audit", s.listAdminManagedSecretAudit)
 	r.Post("/managed-secrets/{name}/retire", s.retireAdminManagedSecret)
 	r.Post("/managed-secrets/preflight", s.adminManagedSecretPreflight)
+	r.Post("/managed-secrets/sync", s.syncAdminManagedSecrets)
 }
 
 func (s *Server) managedSecretService() *coredata.ManagedSecretService {
@@ -315,7 +334,68 @@ func (s *Server) writeAdminManagedSecret(w http.ResponseWriter, r *http.Request)
 		},
 		GeneratedValue:  req.generatedValue,
 		RolloutRequired: secret.CurrentVer > 1,
+		RuntimeSync:     s.pushRuntimeSecret(r.Context(), name, encrypted.Ciphertext),
 	})
+}
+
+// pushRuntimeSecret copies ciphertext to the secrets provider after the managed
+// secret transaction commits. The IndexedDB store stays the source of truth, so
+// a failure is reported, not rolled back; sync repairs it.
+func (s *Server) pushRuntimeSecret(ctx context.Context, name string, ciphertext []byte) string {
+	if s.secretWriter == nil {
+		return runtimeSyncUnsupported
+	}
+	err := s.secretWriter.PutSecret(ctx, name, ciphertext)
+	switch {
+	case err == nil:
+		return runtimeSyncSynced
+	case errors.Is(err, core.ErrSecretWriteUnsupported):
+		return runtimeSyncUnsupported
+	default:
+		slog.Error("managed secret runtime sync failed", "name", name, "error", err)
+		return runtimeSyncFailed
+	}
+}
+
+// syncAdminManagedSecrets pushes the current version of every active managed
+// secret to the secrets provider. It backfills secrets created before
+// write-through existed and repairs failed syncs.
+func (s *Server) syncAdminManagedSecrets(w http.ResponseWriter, r *http.Request) {
+	service := s.managedSecretService()
+	if service == nil {
+		writeError(w, http.StatusServiceUnavailable, "managed secrets service is unavailable")
+		return
+	}
+	if s.secretWriter == nil {
+		writeError(w, http.StatusConflict, "secrets provider does not support writes")
+		return
+	}
+	if _, ok := s.adminActor(w, r); !ok {
+		return
+	}
+	secrets, err := service.List(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to list managed secrets")
+		return
+	}
+	resp := adminManagedSecretSyncResponse{Synced: []string{}, Failed: []string{}}
+	for _, secret := range secrets {
+		if secret.RetiredAt != nil {
+			continue
+		}
+		ciphertext, _, err := service.CurrentCiphertext(r.Context(), secret.Name)
+		if err != nil {
+			resp.Failed = append(resp.Failed, secret.Name)
+			continue
+		}
+		switch s.pushRuntimeSecret(r.Context(), secret.Name, ciphertext) {
+		case runtimeSyncSynced:
+			resp.Synced = append(resp.Synced, secret.Name)
+		default:
+			resp.Failed = append(resp.Failed, secret.Name)
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) retireAdminManagedSecret(w http.ResponseWriter, r *http.Request) {
