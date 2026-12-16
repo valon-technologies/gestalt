@@ -43,7 +43,12 @@ func newDeliveryTestServer(t *testing.T, optimize bool) string {
 	return ts.URL
 }
 
-func getAcceptingGzip(t *testing.T, url string) *http.Response {
+type deliveryResponse struct {
+	status int
+	header http.Header
+}
+
+func getAcceptingGzip(t *testing.T, url string) deliveryResponse {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
@@ -55,9 +60,9 @@ func getAcceptingGzip(t *testing.T, url string) *http.Response {
 	if err != nil {
 		t.Fatalf("GET %s: %v", url, err)
 	}
-	t.Cleanup(func() { _ = resp.Body.Close() })
+	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, resp.Body)
-	return resp
+	return deliveryResponse{status: resp.StatusCode, header: resp.Header}
 }
 
 func TestMountedUIOptimizeDeliveryCachesAndCompressesAssets(t *testing.T) {
@@ -65,13 +70,13 @@ func TestMountedUIOptimizeDeliveryCachesAndCompressesAssets(t *testing.T) {
 	base := newDeliveryTestServer(t, true)
 
 	resp := getAcceptingGzip(t, base+deliveryAssetPath)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	if resp.status != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.status)
 	}
-	if got := resp.Header.Get("Cache-Control"); got != deliveryImmutable {
+	if got := resp.header.Get("Cache-Control"); got != deliveryImmutable {
 		t.Errorf("Cache-Control = %q, want %q", got, deliveryImmutable)
 	}
-	if got := resp.Header.Get("Content-Encoding"); got != deliveryGzip {
+	if got := resp.header.Get("Content-Encoding"); got != deliveryGzip {
 		t.Errorf("Content-Encoding = %q, want %q", got, deliveryGzip)
 	}
 }
@@ -81,7 +86,7 @@ func TestMountedUIOptimizeDeliveryKeepsIndexRevalidated(t *testing.T) {
 	base := newDeliveryTestServer(t, true)
 
 	resp := getAcceptingGzip(t, base+deliveryIndexPath)
-	if got := resp.Header.Get("Cache-Control"); got != deliveryNoCache {
+	if got := resp.header.Get("Cache-Control"); got != deliveryNoCache {
 		t.Errorf("index Cache-Control = %q, want %q", got, deliveryNoCache)
 	}
 }
@@ -91,7 +96,7 @@ func TestMountedUIOptimizeDeliveryDoesNotCacheIndexFallbackForMissingAssets(t *t
 	base := newDeliveryTestServer(t, true)
 
 	resp := getAcceptingGzip(t, base+deliveryMissingAsset)
-	if got := resp.Header.Get("Cache-Control"); strings.Contains(got, "immutable") {
+	if got := resp.header.Get("Cache-Control"); strings.Contains(got, "immutable") {
 		t.Errorf("missing asset Cache-Control = %q, must not be immutable", got)
 	}
 }
@@ -101,10 +106,10 @@ func TestMountedUIDeliveryUnchangedWithoutOptIn(t *testing.T) {
 	base := newDeliveryTestServer(t, false)
 
 	resp := getAcceptingGzip(t, base+deliveryAssetPath)
-	if got := resp.Header.Get("Cache-Control"); got != deliveryNoCache {
+	if got := resp.header.Get("Cache-Control"); got != deliveryNoCache {
 		t.Errorf("Cache-Control = %q, want %q", got, deliveryNoCache)
 	}
-	if got := resp.Header.Get("Content-Encoding"); got != "" {
+	if got := resp.header.Get("Content-Encoding"); got != "" {
 		t.Errorf("Content-Encoding = %q, want none", got)
 	}
 }
