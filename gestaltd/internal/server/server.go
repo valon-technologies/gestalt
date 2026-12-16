@@ -70,7 +70,11 @@ type MountedUI struct {
 	ThemeAssetsDir  string
 	IsDev           bool
 	AppLevelAuth    bool
-	builtInAdmin    bool
+	// OptimizeDelivery enables long-lived caching of <mount>/assets/ files and
+	// response compression. It assumes the app's build emits content-hashed
+	// asset filenames.
+	OptimizeDelivery bool
+	builtInAdmin     bool
 }
 
 type MountedHTTPBinding struct {

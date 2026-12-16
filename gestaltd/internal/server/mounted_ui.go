@@ -129,6 +129,9 @@ func (s *Server) mountedUIHandler(mounted MountedUI) http.Handler {
 		return withDevContentSecurityPolicy(s.protectedUIHandler(mounted, inner, s.redirectMountedUILogin))
 	}
 	inner = mountedUIThemeHandler(mounted, inner)
+	if mounted.OptimizeDelivery {
+		inner = mountedUIDeliveryHandler(inner)
+	}
 	if mounted.Path != "/" {
 		inner = http.StripPrefix(mounted.Path, inner)
 	}
