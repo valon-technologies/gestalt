@@ -592,6 +592,9 @@ type AppStaticConfig struct {
 	Theme         *UIThemeConfig `yaml:"theme,omitempty"`
 	Public        bool           `yaml:"public,omitempty"`
 	CatalogHidden bool           `yaml:"catalogHidden,omitempty"`
+	// OptimizeDelivery makes the browser cache hashed files under <mount>/assets/
+	// and compresses text responses.
+	OptimizeDelivery bool `yaml:"optimizeDelivery,omitempty"`
 }
 
 type providerEntryFields ProviderEntry
