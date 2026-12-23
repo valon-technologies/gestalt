@@ -194,6 +194,11 @@ func (t *ProviderGatewayTransport) allowsGroupScopedRelationshipMutation(
 	if t.isScimManagedGroup(groupID) {
 		return false, nil
 	}
+	if t.scimProvisionedGroup != nil {
+		if provisioned, err := t.scimProvisionedGroup(ctx, groupID); err != nil || provisioned {
+			return false, err
+		}
+	}
 	decision, err := invocation.CheckResourceAccess(ctx, t.authorization, invocation.ResourceAccessRequest{
 		SubjectID:    subjectID,
 		Action:       groupID,

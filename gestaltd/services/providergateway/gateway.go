@@ -19,13 +19,14 @@ type UserStore interface {
 }
 
 type ProviderGatewayTransport struct {
-	authorization       core.AuthorizationProvider
-	identity            core.IdentityProvider
-	users               UserStore
-	publicMethods       *publicrpc.Registry
-	publicBaseURL       string
-	registry            *LocalRegistry
-	scimManagedGroupIDs map[string]struct{}
+	authorization        core.AuthorizationProvider
+	identity             core.IdentityProvider
+	users                UserStore
+	publicMethods        *publicrpc.Registry
+	publicBaseURL        string
+	registry             *LocalRegistry
+	scimManagedGroupIDs  map[string]struct{}
+	scimProvisionedGroup func(context.Context, string) (bool, error)
 }
 
 func NewProviderGatewayTransport() *ProviderGatewayTransport {
@@ -37,6 +38,12 @@ func (t *ProviderGatewayTransport) SetAuthorizationProvider(authorization core.A
 		return
 	}
 	t.authorization = authorization
+}
+
+// SetScimProvisionedGroupLookup covers groups SCIM clients push at runtime,
+// which are not known when the managed ID set is published.
+func (t *ProviderGatewayTransport) SetScimProvisionedGroupLookup(lookup func(context.Context, string) (bool, error)) {
+	t.scimProvisionedGroup = lookup
 }
 
 func (t *ProviderGatewayTransport) SetScimManagedGroupIDs(ids map[string]struct{}) {

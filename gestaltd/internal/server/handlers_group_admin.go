@@ -70,19 +70,21 @@ func (s *Server) groupResource(groupID string) *proto.Resource {
 	return &proto.Resource{Type: groupAuthorizationResourceType, Id: strings.TrimSpace(groupID)}
 }
 
-func (s *Server) isScimManagedGroup(groupID string) bool {
+func (s *Server) isScimManagedGroup(ctx context.Context, groupID string) (bool, error) {
 	if s == nil {
-		return false
+		return false, nil
 	}
 	// s.scimManagedGroupIDs intentionally includes platform subject-set grants
 	// in addition to SCIM projection groups. The runtime snapshot only owns
 	// SCIM projections, so it must add to—not replace—the configured set.
 	managed := s.scimRuntime.ManagedGroupIDs()
 	if _, ok := managed[strings.TrimSpace(groupID)]; ok {
-		return true
+		return true, nil
 	}
-	_, ok := s.scimManagedGroupIDs[strings.TrimSpace(groupID)]
-	return ok
+	if _, ok := s.scimManagedGroupIDs[strings.TrimSpace(groupID)]; ok {
+		return true, nil
+	}
+	return s.scimRuntime.IsProvisionedGroup(ctx, groupID)
 }
 
 func (s *Server) resolveGroupAdminSubjectID(w http.ResponseWriter, r *http.Request) (string, bool) {
@@ -520,7 +522,11 @@ func (s *Server) listGroupAdminGroups(w http.ResponseWriter, r *http.Request) {
 		if displayName == "" {
 			displayName = groupID
 		}
-		scimManaged := s.isScimManagedGroup(groupID)
+		scimManaged, err := s.isScimManagedGroup(r.Context(), groupID)
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "group directory is unavailable")
+			return
+		}
 		summaries = append(summaries, groupAdminSummary{
 			ID:          groupID,
 			DisplayName: displayName,
@@ -583,7 +589,10 @@ func (s *Server) groupAdminSummary(ctx context.Context, subjectID, groupID strin
 		}
 		canAdmin = globalAdmin
 	}
-	scimManaged := s.isScimManagedGroup(groupID)
+	scimManaged, err := s.isScimManagedGroup(ctx, groupID)
+	if err != nil {
+		return groupAdminSummary{}, err
+	}
 	return groupAdminSummary{
 		ID:          groupID,
 		DisplayName: displayName,
@@ -704,7 +713,12 @@ func (s *Server) setGroupAdminMember(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "group is required")
 		return
 	}
-	if s.isScimManagedGroup(groupID) {
+	scimManaged, err := s.isScimManagedGroup(r.Context(), groupID)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "group directory is unavailable")
+		return
+	}
+	if scimManaged {
 		writeError(w, http.StatusForbidden, "group is read-only")
 		return
 	}
@@ -739,7 +753,12 @@ func (s *Server) removeGroupAdminMember(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "group is required")
 		return
 	}
-	if s.isScimManagedGroup(groupID) {
+	scimManaged, err := s.isScimManagedGroup(r.Context(), groupID)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "group directory is unavailable")
+		return
+	}
+	if scimManaged {
 		writeError(w, http.StatusForbidden, "group is read-only")
 		return
 	}

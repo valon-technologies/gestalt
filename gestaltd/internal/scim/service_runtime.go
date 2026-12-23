@@ -131,6 +131,15 @@ func (r *Runtime) IsEligible(ctx context.Context, coreID, email string) (bool, e
 	return true, nil
 }
 
+// IsProvisionedGroup reports whether a SCIM client pushed the group.
+func (r *Runtime) IsProvisionedGroup(ctx context.Context, groupID string) (bool, error) {
+	service := r.Service()
+	if service == nil || service.compact == nil {
+		return false, nil
+	}
+	return service.compact.isProvisionedGroup(ctx, groupID)
+}
+
 func cloneGroupIDs(ids map[string]struct{}) map[string]struct{} {
 	if ids == nil {
 		return nil
