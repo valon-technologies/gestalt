@@ -53,6 +53,7 @@ func newSCIMAdminTestServer(t *testing.T) (*httptest.Server, *coredata.Services,
 		cfg.Authorization = authz
 		cfg.Admin = server.AdminRouteConfig{AuthorizationPolicy: "gestalt", AuthorizationAction: "admin"}
 		cfg.SCIMRuntime = runtime
+		cfg.SCIMHandler = runtime
 		cfg.StateSecret = []byte("0123456789abcdef0123456789abcdef")
 		cfg.SCIMRuntimeWritesEnabled = true
 	})
@@ -206,5 +207,44 @@ func TestAdminSCIMRemovedCredentialIsRevoked(t *testing.T) {
 	secrets, err := svc.SCIMConfig.Secrets(context.Background(), "rippling")
 	if err != nil || len(secrets) != 1 || secrets[0].CredentialID != "next" {
 		t.Fatalf("secrets = %#v, err = %v", secrets, err)
+	}
+}
+
+func TestSCIMPushedGroupIsReadOnlyInGroupAdmin(t *testing.T) {
+	t.Parallel()
+	ts, _, _ := newSCIMAdminTestServer(t)
+	create := `{"id":"rippling","credentials":[{"id":"current","token":"token-one"}],"activeUserRelationships":[{"relation":"member","resourceType":"group","resourceId":"employees"}],"enabled":true}`
+	status, body := doSCIMAdmin(t, http.MethodPost, ts.URL+"/admin/api/v1/scim/clients", create)
+	if status != http.StatusCreated {
+		t.Fatalf("create client status = %d: %s", status, body)
+	}
+
+	push, err := http.NewRequest(http.MethodPost, ts.URL+"/scim/v2/Groups", strings.NewReader(`{"schemas":["`+scim.GroupSchemaURN+`"],"displayName":"Dept - Engineering"}`))
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	push.Header.Set("Authorization", "Bearer token-one")
+	push.Header.Set("Content-Type", "application/scim+json")
+	response, err := http.DefaultClient.Do(push)
+	if err != nil {
+		t.Fatalf("push group: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	var group scim.Group
+	if err := json.NewDecoder(response.Body).Decode(&group); err != nil || response.StatusCode != http.StatusCreated {
+		t.Fatalf("push group status = %d, err = %v", response.StatusCode, err)
+	}
+
+	groupURL := ts.URL + "/api/v1/groups/" + group.ID
+	status, body = doSCIMAdmin(t, http.MethodGet, groupURL, "")
+	if status != http.StatusOK || !strings.Contains(body, `"scimManaged":true`) || !strings.Contains(body, `"editable":false`) {
+		t.Fatalf("get group status = %d: %s", status, body)
+	}
+	member := `{"subjectId":"` + principal.UserSubjectID(testCanonicalViewerUserID) + `"}`
+	for _, method := range []string{http.MethodPost, http.MethodDelete} {
+		status, body = doSCIMAdmin(t, method, groupURL+"/admin/members", member)
+		if status != http.StatusForbidden {
+			t.Fatalf("%s member status = %d: %s", method, status, body)
+		}
 	}
 }

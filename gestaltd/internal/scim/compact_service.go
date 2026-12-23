@@ -78,6 +78,17 @@ func (s *CompactService) authorizationResourceDisplayName(ctx context.Context, r
 	return strings.TrimSpace(recordString(record, "display_name")), nil
 }
 
+func (s *CompactService) isProvisionedGroup(ctx context.Context, id string) (bool, error) {
+	record, err := s.db.ObjectStore(coredata.StoreSCIMResources).Get(ctx, strings.TrimSpace(id))
+	if errors.Is(err, idb.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return recordString(record, "resource_type") == "Group", nil
+}
+
 func NewService(db coredb.IndexedDB, authorization core.AuthorizationProvider, baseURL string, cfg config.ServerSCIMConfig) (*Service, error) {
 	s := &CompactService{db: db, authorization: authorization, baseURL: strings.TrimRight(baseURL, "/"), clients: map[string]*compactClient{}, domainOwners: map[string]string{}, now: time.Now}
 	if _, err := db.CreateObjectStore(context.Background(), coredata.StoreSCIMResources, coredata.SCIMResourcesSchema); err != nil && !errors.Is(err, idb.ErrAlreadyExists) {

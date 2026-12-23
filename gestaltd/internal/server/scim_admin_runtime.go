@@ -68,6 +68,9 @@ func NewSCIMRuntime(
 		writesEnabled:           writesEnabled,
 		gateway:                 gateway,
 	}
+	if gateway != nil {
+		gateway.SetScimProvisionedGroupLookup(runtime.IsProvisionedGroup)
+	}
 	if len(stateSecret) > 0 {
 		r.encrypt = func(plaintext string) (string, error) {
 			encryptor, err := crypto.NewAESGCM(stateSecret)

@@ -244,6 +244,39 @@ func TestAllowsGroupScopedRelationshipMutationRejectsScimManagedGroups(t *testin
 	}
 }
 
+func TestAllowsGroupScopedRelationshipMutationRejectsScimProvisionedGroups(t *testing.T) {
+	t.Parallel()
+
+	tuple := &proto.RelationshipTuple{
+		Resource: &proto.Resource{Type: "group", Id: "e7dce358-8291-431f-baf0-fdb8a10b4252"},
+		Relation: "member",
+		Target: &proto.RelationshipTarget{
+			Kind: &proto.RelationshipTarget_Subject{
+				Subject: &proto.Subject{Type: "subject", Id: "user:viewer@example.com"},
+			},
+		},
+	}
+	transport := &ProviderGatewayTransport{
+		authorization: &groupScopedAuthorizationProvider{
+			groupAdmin: map[string]bool{"e7dce358-8291-431f-baf0-fdb8a10b4252": true},
+		},
+	}
+
+	transport.SetScimProvisionedGroupLookup(func(context.Context, string) (bool, error) { return true, nil })
+
+	allowed, err := transport.allowsGroupScopedRelationshipMutation(
+		context.Background(),
+		"user:admin@example.com",
+		tuple,
+	)
+	if err != nil {
+		t.Fatalf("allowsGroupScopedRelationshipMutation error = %v", err)
+	}
+	if allowed {
+		t.Fatal("allowsGroupScopedRelationshipMutation allowed = true for SCIM group, want false")
+	}
+}
+
 func TestEnforceAuthorizationPublicAccessMarksAppRelationshipWrite(t *testing.T) {
 	t.Parallel()
 
