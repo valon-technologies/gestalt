@@ -15,13 +15,28 @@ import (
 type Resolver struct {
 	auth         core.IdentityProvider
 	providerName string
+	sessions     *sessionCache
 }
 
-func NewResolver(auth core.IdentityProvider) *Resolver {
-	return NewResolverNamed("", auth)
+// ResolverOption configures a Resolver.
+type ResolverOption func(*Resolver)
+
+// WithSessionCacheTTL caches principals resolved by ResolveSessionToken for
+// ttl. A session that ends within ttl keeps resolving on this instance until
+// its entry expires. A ttl of zero or less disables the cache.
+func WithSessionCacheTTL(ttl time.Duration) ResolverOption {
+	return func(r *Resolver) {
+		if ttl > 0 {
+			r.sessions = newSessionCache(ttl, time.Now)
+		}
+	}
 }
 
-func NewResolverNamed(providerName string, auth core.IdentityProvider) *Resolver {
+func NewResolver(auth core.IdentityProvider, opts ...ResolverOption) *Resolver {
+	return NewResolverNamed("", auth, opts...)
+}
+
+func NewResolverNamed(providerName string, auth core.IdentityProvider, opts ...ResolverOption) *Resolver {
 	name := strings.TrimSpace(providerName)
 	switch {
 	case auth == nil && name == "":
@@ -29,7 +44,23 @@ func NewResolverNamed(providerName string, auth core.IdentityProvider) *Resolver
 	case name == "":
 		name = "identity"
 	}
-	return &Resolver{auth: auth, providerName: name}
+	r := &Resolver{auth: auth, providerName: name}
+	for _, opt := range opts {
+		opt(r)
+	}
+	return r
+}
+
+// ResolveSessionToken resolves a browser session token, using the session
+// cache when one is configured. Bearer and API tokens must use ResolveToken so
+// that revoking them takes effect immediately.
+func (r *Resolver) ResolveSessionToken(ctx context.Context, token string) (*Principal, error) {
+	if r.sessions == nil || strings.TrimSpace(token) == "" {
+		return r.ResolveToken(ctx, token)
+	}
+	return r.sessions.resolve(ctx, token, func(ctx context.Context) (*Principal, error) {
+		return r.ResolveToken(ctx, token)
+	})
 }
 
 func (r *Resolver) ResolveToken(ctx context.Context, token string) (*Principal, error) {

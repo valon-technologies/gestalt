@@ -133,6 +133,10 @@ func run(ctx context.Context, cfg *config.Config, result *bootstrap.Result, gest
 	if err != nil {
 		return fmt.Errorf("resolve app registry heartbeat TTL: %w", err)
 	}
+	sessionPrincipalCacheTTL, err := cfg.Server.SessionPrincipalCacheTTLDuration()
+	if err != nil {
+		return err
+	}
 	convertAllApps := legacyAppAccessConversionEnabled()
 	convertedApps := appsConvertingLegacyAccess(cfg.Apps)
 	switch {
@@ -224,17 +228,18 @@ func run(ctx context.Context, cfg *config.Config, result *bootstrap.Result, gest
 			AuthorizationPolicy: cfg.Server.UserLookup.AuthorizationPolicy,
 			AllowedRoles:        append([]string(nil), cfg.Server.UserLookup.AllowedRoles...),
 		},
-		OperationAccessChecker:  operationAccessChecker(result.Invoker),
-		AppRegistries:           cfg.AppRegistries,
-		AppRegistryReader:       appRegistryReader,
-		AppAccessResolver:       result.AppAccess,
-		AppFleetProjector:       fleetProjector,
-		AppRegistryHeartbeatTTL: heartbeatTTL,
-		AppRegistryRolloutMode:  cfg.Server.AppRegistry.RolloutMode,
-		ArtifactsDir:            cfg.Server.ArtifactsDir,
-		GestaltdVersion:         strings.TrimSpace(gestaltdVersion),
-		SourceVersion:           appregistry.ResolveSourceVersion(),
-		AppRuntimeState:         appRuntimeState,
+		OperationAccessChecker:   operationAccessChecker(result.Invoker),
+		AppRegistries:            cfg.AppRegistries,
+		AppRegistryReader:        appRegistryReader,
+		AppAccessResolver:        result.AppAccess,
+		AppFleetProjector:        fleetProjector,
+		AppRegistryHeartbeatTTL:  heartbeatTTL,
+		SessionPrincipalCacheTTL: sessionPrincipalCacheTTL,
+		AppRegistryRolloutMode:   cfg.Server.AppRegistry.RolloutMode,
+		ArtifactsDir:             cfg.Server.ArtifactsDir,
+		GestaltdVersion:          strings.TrimSpace(gestaltdVersion),
+		SourceVersion:            appregistry.ResolveSourceVersion(),
+		AppRuntimeState:          appRuntimeState,
 	}
 
 	publishService, err := bootstrapAppRegistryPublish(cfg)

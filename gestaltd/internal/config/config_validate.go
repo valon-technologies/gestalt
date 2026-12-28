@@ -92,6 +92,9 @@ func ValidateCanonicalStructure(cfg *Config) error {
 	if err := validateServerAppRegistry(cfg); err != nil {
 		return err
 	}
+	if _, err := cfg.Server.SessionPrincipalCacheTTLDuration(); err != nil {
+		return err
+	}
 
 	for _, collection := range []struct {
 		kind    HostProviderKind

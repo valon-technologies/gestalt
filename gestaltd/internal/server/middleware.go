@@ -191,7 +191,11 @@ func (s *Server) resolveRequestPrincipalWithResolver(r *http.Request, resolver *
 		if cookieErr != nil {
 			lastErr = principal.ErrInvalidToken
 		} else if token != "" {
-			p, err := resolver.ResolveToken(r.Context(), token)
+			resolve := resolver.ResolveToken
+			if browserSession {
+				resolve = resolver.ResolveSessionToken
+			}
+			p, err := resolve(r.Context(), token)
 			if p != nil && !principal.IsNonUserPrincipal(p) {
 				if browserSession {
 					p = principal.Canonicalized(p)

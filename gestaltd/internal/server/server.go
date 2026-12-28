@@ -303,27 +303,30 @@ type Config struct {
 	AppRegistryPublishAllowedApps map[string]struct{}
 	AppFleetProjector             *appregistry.FleetProjector
 	AppRegistryHeartbeatTTL       time.Duration
-	AppRegistryRolloutMode        config.AppRegistryRolloutMode
-	ArtifactsDir                  string
-	GestaltdVersion               string
-	SourceVersion                 string
-	AppRuntimeState               AppRuntimeState
-	RouteProfile                  RouteProfile
-	MeterProvider                 metric.MeterProvider
-	TracerProvider                trace.TracerProvider
-	ActivateAppProviders          func(context.Context)
-	WaitAppProvidersReady         func(context.Context) error
-	PromoteSharedStateOnActivate  *bool
-	RejectSharedStatePromotion    *bool
-	FinishSharedStartupPromotion  func(context.Context) error
-	TemporalWorkersPromoted       func() bool
-	ServingReady                  <-chan struct{}
-	UIReadiness                   *UIReadinessMonitor
-	IndexedDB                     indexeddb.IndexedDB
-	RemoteManagement              proto.RemoteManagementServer
-	FrpsHandler                   http.Handler
-	FrpsConnectHandler            http.Handler
-	TunnelResolver                TunnelResolverConfig
+	// SessionPrincipalCacheTTL caches browser-session principals per instance;
+	// zero disables the cache.
+	SessionPrincipalCacheTTL     time.Duration
+	AppRegistryRolloutMode       config.AppRegistryRolloutMode
+	ArtifactsDir                 string
+	GestaltdVersion              string
+	SourceVersion                string
+	AppRuntimeState              AppRuntimeState
+	RouteProfile                 RouteProfile
+	MeterProvider                metric.MeterProvider
+	TracerProvider               trace.TracerProvider
+	ActivateAppProviders         func(context.Context)
+	WaitAppProvidersReady        func(context.Context) error
+	PromoteSharedStateOnActivate *bool
+	RejectSharedStatePromotion   *bool
+	FinishSharedStartupPromotion func(context.Context) error
+	TemporalWorkersPromoted      func() bool
+	ServingReady                 <-chan struct{}
+	UIReadiness                  *UIReadinessMonitor
+	IndexedDB                    indexeddb.IndexedDB
+	RemoteManagement             proto.RemoteManagementServer
+	FrpsHandler                  http.Handler
+	FrpsConnectHandler           http.Handler
+	TunnelResolver               TunnelResolverConfig
 	// AppAutoDeployNotify requests prompt auto-deploy reconciliation for an app.
 	AppAutoDeployNotify func(app string)
 	// AppRegistryReconcileNotify requests prompt local runtime reconciliation.
@@ -453,7 +456,8 @@ func New(cfg Config) (*Server, error) {
 	managedSubjects := cfg.Services.ManagedSubjects
 	managedSecrets := cfg.Services.ManagedSecrets
 	managedSecretCipher := cfg.ManagedSecretCipher
-	resolver := principal.NewResolverNamed(cfg.SelectedAuthProvider, cfg.Auth)
+	sessionCache := principal.WithSessionCacheTTL(cfg.SessionPrincipalCacheTTL)
+	resolver := principal.NewResolverNamed(cfg.SelectedAuthProvider, cfg.Auth, sessionCache)
 	authProviders := make(map[string]core.IdentityProvider, len(cfg.AuthProviders)+1)
 	for name, provider := range cfg.AuthProviders {
 		if provider == nil {
@@ -468,7 +472,11 @@ func New(cfg Config) (*Server, error) {
 	}
 	authResolvers := make(map[string]*principal.Resolver, len(authProviders))
 	for name, provider := range authProviders {
-		authResolvers[name] = principal.NewResolverNamed(name, provider)
+		if name == cfg.SelectedAuthProvider && provider == cfg.Auth {
+			authResolvers[name] = resolver
+			continue
+		}
+		authResolvers[name] = principal.NewResolverNamed(name, provider, sessionCache)
 	}
 
 	router := chi.NewRouter()

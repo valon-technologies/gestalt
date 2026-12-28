@@ -2079,6 +2079,13 @@ type ServerConfig struct {
 	// UIReadiness gates startup admission on local mounted-UI qualification and
 	// exposes instance-scoped fleet readiness reports for Plan 11 milestone 2.
 	UIReadiness *UIReadinessConfig `yaml:"uiReadiness,omitempty"`
+	// SessionPrincipalCacheTTL caches the principal resolved from a browser
+	// session cookie, per instance, for this long (for example "30s"). A page
+	// load sends many authenticated requests with the same cookie, and each
+	// otherwise resolves the session through the identity provider. A session
+	// that ends keeps resolving on an instance until its entry expires. Bearer
+	// and API tokens are never cached. Unset or "0" disables the cache.
+	SessionPrincipalCacheTTL string `yaml:"sessionPrincipalCacheTtl,omitempty"`
 	// RuntimeSCIMWritesEnabled opts this deployment into runtime SCIM writes.
 	// It is safe only where a single writer replica serves admin API traffic;
 	// other replicas still converge by polling the shared stores.
@@ -2088,6 +2095,23 @@ type ServerConfig struct {
 	Dev bool `yaml:"-"`
 	// RemotePreviewServe is set when gestaltd serve runs with --remote-preview.
 	RemotePreviewServe bool `yaml:"-"`
+}
+
+// SessionPrincipalCacheTTLDuration parses SessionPrincipalCacheTTL. Unset
+// returns zero, which disables the cache.
+func (s ServerConfig) SessionPrincipalCacheTTLDuration() (time.Duration, error) {
+	raw := strings.TrimSpace(s.SessionPrincipalCacheTTL)
+	if raw == "" {
+		return 0, nil
+	}
+	ttl, err := ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("server.sessionPrincipalCacheTtl: %w", err)
+	}
+	if ttl < 0 {
+		return 0, fmt.Errorf("server.sessionPrincipalCacheTtl must not be negative, got %q", raw)
+	}
+	return ttl, nil
 }
 
 // UIReadinessConfig controls local UI qualification for startup admission and
