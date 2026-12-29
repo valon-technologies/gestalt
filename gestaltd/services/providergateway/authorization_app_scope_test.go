@@ -45,7 +45,7 @@ func (p *groupScopedAuthorizationProvider) CheckAccess(
 	resource := req.GetResource()
 	if resource.GetType() == groupAuthorizationResourceType {
 		groupID := resource.GetId()
-		if p.groupAdmin[groupID] && req.GetAction().GetName() == groupID {
+		if p.groupAdmin[groupID] && req.GetAction().GetName() == groupAdminRelation {
 			return &proto.CheckAccessResponse{
 				Allowed:          true,
 				MatchedRelations: []string{groupAdminRelation},
