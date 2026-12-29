@@ -123,7 +123,7 @@ func (s *Server) hasExplicitGroupAdmin(ctx context.Context, subjectID, groupID s
 	groupID = strings.TrimSpace(groupID)
 	decision, err := s.checkResourceAccess(ctx, invocation.ResourceAccessRequest{
 		SubjectID:    subjectID,
-		Action:       groupID,
+		Action:       groupAdminRelation,
 		Resource:     s.groupResource(groupID),
 		AllowedRoles: []string{groupAdminRelation},
 	})
@@ -544,7 +544,7 @@ func (s *Server) explicitGroupAdminAccess(ctx context.Context, subjectID string,
 	for _, groupID := range groupIDs {
 		requests = append(requests, invocation.ResourceAccessRequest{
 			SubjectID:    subjectID,
-			Action:       groupID,
+			Action:       groupAdminRelation,
 			Resource:     s.groupResource(groupID),
 			AllowedRoles: []string{groupAdminRelation},
 		})

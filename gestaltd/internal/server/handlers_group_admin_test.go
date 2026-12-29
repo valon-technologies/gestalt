@@ -553,3 +553,65 @@ func TestGroupAdminListAllowsAuthorizationAdmin(t *testing.T) {
 		t.Fatalf("GET groups status = %d: %s", response.StatusCode, body)
 	}
 }
+
+func TestGroupAdminDelegatedAdminManagesMembers(t *testing.T) {
+	t.Parallel()
+
+	adminID := principal.UserSubjectID(testCanonicalAdminUserID)
+	memberID := principal.UserSubjectID(testCanonicalViewerUserID)
+	groupID := "servicemacusa-employees"
+	authz := &serverTestAuthorizationProvider{
+		resourceTypes: []*proto.AuthorizationModelResourceType{
+			{Name: "group", Actions: []*proto.ModelAction{{Name: "admin", Relations: []string{"admin"}}}},
+		},
+		relationships: []*proto.Relationship{
+			testAuthorizationRelationship(adminID, "admin", "group", groupID),
+		},
+	}
+
+	ts := newTestServer(t, func(cfg *server.Config) {
+		cfg.Auth = authStubWithSessionTokenIntrospect("alice-token", adminID, "")
+		cfg.Authorization = authz
+		cfg.AppDefs = appAdminTestAppDefs()
+	})
+	testutil.CloseOnCleanup(t, ts)
+
+	do := func(method, path, body string) []byte {
+		t.Helper()
+		request, _ := http.NewRequest(method, ts.URL+path, bytes.NewBufferString(body))
+		request.Header.Set("Authorization", "Bearer alice-token")
+		request.Header.Set("Content-Type", "application/json")
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, path, err)
+		}
+		defer func() { _ = response.Body.Close() }()
+		payload, _ := io.ReadAll(response.Body)
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("%s %s status = %d: %s", method, path, response.StatusCode, payload)
+		}
+		return payload
+	}
+
+	type summary struct {
+		CanAdmin bool `json:"canAdmin"`
+	}
+	var groups []summary
+	if err := json.Unmarshal(do(http.MethodGet, "/api/v1/groups", ""), &groups); err != nil {
+		t.Fatalf("decode groups: %v", err)
+	}
+	if len(groups) != 1 || !groups[0].CanAdmin {
+		t.Fatalf("groups = %#v", groups)
+	}
+	var group summary
+	if err := json.Unmarshal(do(http.MethodGet, "/api/v1/groups/"+groupID, ""), &group); err != nil {
+		t.Fatalf("decode group: %v", err)
+	}
+	if !group.CanAdmin {
+		t.Fatalf("group = %#v", group)
+	}
+
+	member := `{"subjectId":"` + memberID + `"}`
+	do(http.MethodPost, "/api/v1/groups/"+groupID+"/admin/members", member)
+	do(http.MethodDelete, "/api/v1/groups/"+groupID+"/admin/members", member)
+}

@@ -201,7 +201,7 @@ func (t *ProviderGatewayTransport) allowsGroupScopedRelationshipMutation(
 	}
 	decision, err := invocation.CheckResourceAccess(ctx, t.authorization, invocation.ResourceAccessRequest{
 		SubjectID:    subjectID,
-		Action:       groupID,
+		Action:       groupAdminRelation,
 		Resource:     &proto.Resource{Type: groupAuthorizationResourceType, Id: groupID},
 		AllowedRoles: []string{groupAdminRelation},
 	})
