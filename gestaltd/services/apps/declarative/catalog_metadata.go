@@ -24,6 +24,8 @@ func CatalogFromDefinition(def *Definition) *catalog.Catalog {
 	for name := range def.Operations {
 		opDef := def.Operations[name] //nolint:gocritic // map values not addressable
 		catOp := catalog.CatalogOperation{
+			RequestContentType: opDef.RequestContentType,
+
 			ID:            name,
 			Method:        strings.ToUpper(opDef.Method),
 			Path:          opDef.Path,

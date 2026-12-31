@@ -146,6 +146,8 @@ func (r *OperationResponseSpec) IsStream() bool {
 }
 
 type CatalogOperation struct {
+	RequestContentType string `yaml:"requestContentType,omitempty" json:"requestContentType,omitempty"`
+
 	ID             string                 `yaml:"id"                       json:"id"`
 	ProviderID     string                 `yaml:"providerId,omitempty"    json:"providerId,omitempty"`
 	Method         string                 `yaml:"method"                   json:"method"`
@@ -239,6 +241,8 @@ func (o *CatalogOperation) UnmarshalYAML(value *yaml.Node) error {
 		Stream *streamResponseYAML `yaml:"stream,omitempty"`
 	}
 	type catalogOperationYAML struct {
+		RequestContentType string `yaml:"requestContentType,omitempty"`
+
 		ID             string                `yaml:"id"`
 		ProviderID     string                `yaml:"providerId,omitempty"`
 		Method         string                `yaml:"method"`
@@ -306,6 +310,8 @@ func (o *CatalogOperation) UnmarshalYAML(value *yaml.Node) error {
 	}
 
 	*o = CatalogOperation{
+		RequestContentType: aux.RequestContentType,
+
 		ID:             aux.ID,
 		ProviderID:     aux.ProviderID,
 		Method:         aux.Method,

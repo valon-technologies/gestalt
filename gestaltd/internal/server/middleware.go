@@ -21,6 +21,8 @@ const (
 	userContextKey   contextKey = "user"
 	userIDContextKey contextKey = "userID"
 
+	requestBodyContextKey contextKey = "requestBody"
+
 	anonymousEmail = "anonymous@gestalt"
 )
 
@@ -64,8 +66,12 @@ const (
 func maxBodyMiddleware(limit int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx := r.Context()
+			if r.Body != nil {
+				ctx = context.WithValue(ctx, requestBodyContextKey, r.Body)
+			}
 			r.Body = http.MaxBytesReader(w, r.Body, maxBodyLimitForRequest(r, limit))
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

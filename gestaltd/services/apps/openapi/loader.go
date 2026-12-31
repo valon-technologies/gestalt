@@ -207,6 +207,7 @@ func extractOperations(model *v3high.Document, def *declarative.Definition, allo
 				params = append(params, param)
 			}
 
+			requestContentType := ""
 			if op.RequestBody != nil && op.RequestBody.Content != nil {
 				for contentPair := op.RequestBody.Content.First(); contentPair != nil; contentPair = contentPair.Next() {
 					mt := contentPair.Value()
@@ -236,6 +237,9 @@ func extractOperations(model *v3high.Document, def *declarative.Definition, allo
 							pType = propSchema.Type[0]
 						}
 						mapping := paramNames.Allocate(rawName)
+						if contentPair.Key() == "multipart/form-data" && propSchema.Format == "binary" {
+							pType = "object"
+						}
 						params = append(params, declarative.ParameterDef{
 							Name:        mapping.Name,
 							WireName:    mapping.WireName,
@@ -245,11 +249,16 @@ func extractOperations(model *v3high.Document, def *declarative.Definition, allo
 							Required:    requiredSet[rawName],
 						})
 					}
+					if contentPair.Key() == "multipart/form-data" {
+						requestContentType = contentPair.Key()
+					}
 					break
 				}
 			}
 
 			def.Operations[opID] = declarative.OperationDef{
+				RequestContentType: requestContentType,
+
 				Description:  desc,
 				Method:       strings.ToUpper(method),
 				Path:         path,
