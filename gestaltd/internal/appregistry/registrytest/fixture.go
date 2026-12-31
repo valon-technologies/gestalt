@@ -31,6 +31,14 @@ type InstallFixture struct {
 	entryJSON    []byte
 }
 
+// Display metadata the fixture manifest declares for its app.
+const (
+	ManifestDisplayName = "Issues"
+	ManifestDescription = "Track issues."
+	ManifestIconFile    = "assets/icon.svg"
+	ManifestIconSVG     = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8H0z"/></svg>`
+)
+
 // CatalogDocuments holds optional pending and failed catalog JSON for test readers.
 type CatalogDocuments struct {
 	PendingJSON []byte
@@ -61,10 +69,13 @@ func NewInstallFixture(t *testing.T) InstallFixture {
 	}
 
 	manifest := &providermanifestv1.Manifest{
-		Kind:    providermanifestv1.KindApp,
-		Source:  "github.com/valon-technologies/valon-tools/apps/g-issues",
-		Version: version,
-		Spec:    &providermanifestv1.Spec{},
+		Kind:        providermanifestv1.KindApp,
+		Source:      "github.com/valon-technologies/valon-tools/apps/g-issues",
+		Version:     version,
+		DisplayName: ManifestDisplayName,
+		Description: ManifestDescription,
+		IconFile:    ManifestIconFile,
+		Spec:        &providermanifestv1.Spec{},
 		Entrypoint: &providermanifestv1.Entrypoint{
 			ArtifactPath: artifactRel,
 		},
@@ -83,6 +94,13 @@ func NewInstallFixture(t *testing.T) InstallFixture {
 	}
 	if err := os.WriteFile(filepath.Join(packageRoot, "manifest.yaml"), manifestData, 0o644); err != nil {
 		t.Fatalf("WriteFile manifest: %v", err)
+	}
+	iconPath := filepath.Join(packageRoot, filepath.FromSlash(ManifestIconFile))
+	if err := os.MkdirAll(filepath.Dir(iconPath), 0o755); err != nil {
+		t.Fatalf("MkdirAll icon: %v", err)
+	}
+	if err := os.WriteFile(iconPath, []byte(ManifestIconSVG), 0o644); err != nil {
+		t.Fatalf("WriteFile icon: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(packageRoot, providerpkg.StaticCatalogFile), []byte("name: g-issues\noperations:\n  - id: issues.list\n    method: POST\n"), 0o644); err != nil {
 		t.Fatalf("WriteFile catalog: %v", err)

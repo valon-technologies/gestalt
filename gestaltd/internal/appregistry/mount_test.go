@@ -70,6 +70,60 @@ func TestResolveInstalledApp_returns_isolated_provider_entry(t *testing.T) {
 	}
 }
 
+func TestResolveInstalledApp_takes_display_metadata_from_the_manifest(t *testing.T) {
+	t.Parallel()
+
+	resolve := func(t *testing.T, entry *config.ProviderEntry) *config.ProviderEntry {
+		t.Helper()
+		fixture := registrytest.NewInstallFixture(t)
+		artifactsDir := t.TempDir()
+		materializer := &appregistry.Materializer{
+			Registries:   map[string]config.AppRegistryConfig{"toolshed": fixture.Registry},
+			Reader:       fixture.Reader,
+			ArtifactsDir: artifactsDir,
+		}
+		if _, err := materializer.Ensure(context.Background(), &core.AppInstallation{
+			AppName:  "g-issues",
+			Version:  fixture.Version,
+			Registry: "toolshed",
+		}); err != nil {
+			t.Fatalf("Ensure: %v", err)
+		}
+		destDir := appregistry.MaterializedPath(artifactsDir, "g-issues", fixture.Version)
+		resolved, err := appregistry.ResolveInstalledApp("g-issues", entry, destDir, fixture.Version)
+		if err != nil {
+			t.Fatalf("ResolveInstalledApp: %v", err)
+		}
+		return resolved
+	}
+
+	t.Run("fills what the deploy entry leaves unset", func(t *testing.T) {
+		t.Parallel()
+		resolved := resolve(t, &config.ProviderEntry{})
+		if resolved.DisplayName != registrytest.ManifestDisplayName {
+			t.Fatalf("DisplayName = %q, want %q", resolved.DisplayName, registrytest.ManifestDisplayName)
+		}
+		if resolved.Description != registrytest.ManifestDescription {
+			t.Fatalf("Description = %q, want %q", resolved.Description, registrytest.ManifestDescription)
+		}
+		svg, err := os.ReadFile(resolved.IconFile)
+		if err != nil {
+			t.Fatalf("read IconFile %q: %v", resolved.IconFile, err)
+		}
+		if string(svg) != registrytest.ManifestIconSVG {
+			t.Fatalf("IconFile content = %q, want the manifest icon", svg)
+		}
+	})
+
+	t.Run("keeps what the deploy entry sets", func(t *testing.T) {
+		t.Parallel()
+		resolved := resolve(t, &config.ProviderEntry{DisplayName: "Deploy name", Description: "Deploy description"})
+		if resolved.DisplayName != "Deploy name" || resolved.Description != "Deploy description" {
+			t.Fatalf("got %q / %q, want the deploy entry's values", resolved.DisplayName, resolved.Description)
+		}
+	})
+}
+
 func TestRegistryAliasMaterializesUnderRuntimeAppID(t *testing.T) {
 	t.Parallel()
 	fixture := registrytest.NewInstallFixture(t)

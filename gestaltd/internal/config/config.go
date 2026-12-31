@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
@@ -1764,6 +1765,16 @@ func (e *ProviderEntry) SourceReleasePath() string {
 
 func (e *ProviderEntry) HasResolvedManifest() bool {
 	return e != nil && e.ResolvedManifest != nil
+}
+
+// ApplyManifestMetadataDefaults fills the display name, description and icon
+// the entry leaves unset from its resolved manifest, so config overrides win.
+func (e *ProviderEntry) ApplyManifestMetadataDefaults() {
+	if e.ResolvedManifest != nil {
+		e.DisplayName = cmp.Or(e.DisplayName, e.ResolvedManifest.DisplayName)
+		e.Description = cmp.Or(e.Description, e.ResolvedManifest.Description)
+	}
+	e.IconFile = cmp.Or(e.IconFile, e.ResolvedIconFile)
 }
 
 func (e *ProviderEntry) ManifestSpec() *providermanifestv1.Spec {

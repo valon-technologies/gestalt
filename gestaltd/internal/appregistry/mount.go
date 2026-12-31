@@ -109,6 +109,8 @@ func ResolveInstalledApp(name string, entry *config.ProviderEntry, destDir, vers
 		}
 	}
 
+	resolved.ApplyManifestMetadataDefaults()
+
 	if install.executablePath != "" {
 		if _, err := os.Stat(install.executablePath); err != nil {
 			return nil, fmt.Errorf("registry installed executable for provider %q not found at %s: %w", name, install.executablePath, err)
