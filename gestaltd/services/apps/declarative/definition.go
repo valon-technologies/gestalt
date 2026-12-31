@@ -86,6 +86,8 @@ type AuthDef struct {
 }
 
 type OperationDef struct {
+	RequestContentType string `yaml:"requestContentType,omitempty" json:"requestContentType,omitempty"`
+
 	Description   string                   `yaml:"description" json:"description"`
 	Method        string                   `yaml:"method" json:"method"`
 	Path          string                   `yaml:"path" json:"path"`

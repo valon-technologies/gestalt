@@ -58,6 +58,26 @@ func (b *Base) executeREST(ctx context.Context, operation string, catOp *catalog
 		NoRetry:       b.NoRetry,
 	}
 
+	if catOp.RequestContentType == "multipart/form-data" {
+		formParams := make(map[string]any, len(bodyParams))
+		for name, value := range bodyParams {
+			formParams[name] = value
+		}
+		for _, param := range catOp.Parameters {
+			if param.Location == "path" {
+				name := param.Name
+				if param.WireName != "" {
+					name = param.WireName
+				}
+				delete(formParams, name)
+			}
+		}
+		req.Body, req.ContentType, err = apiexec.EncodeMultipart(formParams)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	if pgn, ok := b.Pagination[operation]; ok {
 		return apiexec.DoPaginated(ctx, b.httpClient(), req, pgn)
 	}

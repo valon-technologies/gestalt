@@ -250,6 +250,43 @@ Gestalt authenticates the caller, resolves the target app and operation, then re
 
 `GET` invocations read parameters from the query string; `POST` invocations read parameters from a JSON body. Use `_connection` to select a named connection when a app exposes more than one, and `_instance` to select one stored instance for that connection.
 
+### Direct file uploads
+
+For a REST operation declared with an OpenAPI `multipart/form-data` request body,
+`POST` also accepts multipart HTTP requests. Send scalar operation parameters as
+text form fields and binary parameters as file fields. The caller's normal
+connection selection, authorization, credential resolution, and audit path still
+apply; do not send an upstream provider token in the form.
+
+```python
+import os
+import requests
+
+with open("demo.mp4", "rb") as video:
+    response = requests.post(
+        "https://your-gestalt-server.example/api/v1/notion/fileUploads.send",
+        headers={"Authorization": f"Bearer {os.environ['GESTALT_API_KEY']}"},
+        params={"_connection": "OAuth", "_instance": "default"},
+        data={"file_upload_id": "UPLOAD_ID", "part_number": "1"},
+        files={"file": ("demo.mp4", video, "video/mp4")},
+        timeout=120,
+        allow_redirects=False,
+    )
+    response.raise_for_status()
+```
+
+The total binary content is limited to 20 MiB per invocation, with at most 64
+form parts, 64 KiB of scalar content, and 21 MiB for the complete HTTP body.
+Uploads are read in memory, not spooled to disk. Non-upload operations retain
+their existing JSON limit and reject multipart content. Use the provider's
+multi-part lifecycle to send larger files in bounded chunks.
+
+For small JSON invocations, a binary parameter is represented as an object with
+`filename`, optional `content_type`, and standard padded `content_base64` fields.
+This representation does not increase the JSON body limit. Gestalt constructs
+the upstream multipart boundary and file headers; filenames are data, never
+server-local file paths.
+
 ## Examples
 
 ```sh

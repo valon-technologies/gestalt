@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"mime"
 	"net/http"
 	"regexp"
 	"sort"
@@ -812,7 +813,25 @@ func (s *Server) executeOperation(w http.ResponseWriter, r *http.Request) {
 	}
 	params := make(map[string]any)
 	if r.Method == http.MethodPost {
-		if r.Body != nil {
+		contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if contentType == "multipart/form-data" {
+			op, exists := catalog.OperationByID(prov.Catalog(), operationName)
+			if !exists || !catalog.OperationExposedOnAPI(op) || op.RequestContentType != contentType {
+				writeError(w, http.StatusUnsupportedMediaType, "operation does not accept multipart uploads")
+				return
+			}
+			var err error
+			params, err = readOperationMultipart(w, r)
+			if err != nil {
+				var sizeError *http.MaxBytesError
+				if errors.As(err, &sizeError) || errors.Is(err, errMultipartTooLarge) {
+					writeError(w, http.StatusRequestEntityTooLarge, "multipart upload exceeds size limit")
+				} else {
+					writeError(w, http.StatusBadRequest, "invalid multipart body")
+				}
+				return
+			}
+		} else if r.Body != nil {
 			defer func() { _ = r.Body.Close() }()
 			if err := json.NewDecoder(r.Body).Decode(&params); err != nil {
 				writeError(w, http.StatusBadRequest, "invalid JSON body")
@@ -881,6 +900,13 @@ func (s *Server) executeOperation(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.writeInvocationError(w, r, providerName, operationName, err)
 		return
+	}
+	if opMeta.RequestContentType != "multipart/form-data" {
+		contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if contentType == "multipart/form-data" {
+			writeError(w, http.StatusUnsupportedMediaType, "operation does not accept multipart uploads")
+			return
+		}
 	}
 	if !catalog.OperationExposedOnAPI(opMeta) {
 		s.writeInvocationError(w, r, providerName, operationName, invocation.ErrOperationNotFound)
@@ -1013,6 +1039,8 @@ func (s *Server) writeInvocationError(w http.ResponseWriter, r *http.Request, pr
 		)
 	case errors.Is(err, core.ErrMCPOnly):
 		writeError(w, http.StatusBadRequest, "this integration is accessible only via MCP")
+	case errors.Is(err, apiexec.ErrInvalidMultipart):
+		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, apiexec.ErrMissingPathParam):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.As(err, &upstreamErr):
