@@ -3,7 +3,6 @@ package coredata
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -11,8 +10,8 @@ import (
 
 	idb "github.com/valon-technologies/gestalt/sdk/go/indexeddb"
 
+	"github.com/valon-technologies/gestalt/server/core"
 	"github.com/valon-technologies/gestalt/server/core/indexeddb"
-	"github.com/valon-technologies/gestalt/server/services/observability"
 )
 
 // rowKeySeparator cannot appear in provider or operation names, so composite
@@ -36,13 +35,16 @@ func NewAppInvocationStatsService(ds indexeddb.IndexedDB) *AppInvocationStatsSer
 }
 
 var (
-	_ observability.AppInvocationStatsSink   = (*AppInvocationStatsService)(nil)
-	_ observability.AppInvocationStatsSource = (*AppInvocationStatsService)(nil)
+	_ core.AppInvocationStatsSink   = (*AppInvocationStatsService)(nil)
+	_ core.AppInvocationStatsSource = (*AppInvocationStatsService)(nil)
 )
 
-func validWriter(writer observability.AppInvocationWriter) error {
+func validWriter(writer core.AppInvocationWriter) error {
 	if strings.TrimSpace(writer.InstanceID) == "" || strings.TrimSpace(writer.BootID) == "" {
 		return fmt.Errorf("instance id and boot id are required")
+	}
+	if strings.Contains(writer.InstanceID, rowKeySeparator) || strings.Contains(writer.BootID, rowKeySeparator) {
+		return fmt.Errorf("instance id and boot id must not contain the row key separator")
 	}
 	return nil
 }
@@ -51,8 +53,8 @@ func validWriter(writer observability.AppInvocationWriter) error {
 // cumulative for the writer, so a repeated write is idempotent.
 func (s *AppInvocationStatsService) WriteBuckets(
 	ctx context.Context,
-	writer observability.AppInvocationWriter,
-	buckets []observability.AppInvocationBucket,
+	writer core.AppInvocationWriter,
+	buckets []core.AppInvocationBucket,
 ) error {
 	if s == nil {
 		return fmt.Errorf("write app invocation buckets: service is not configured")
@@ -85,7 +87,10 @@ func (s *AppInvocationStatsService) WriteBuckets(
 		if provider == "" {
 			continue
 		}
-		start := bucket.Start.UTC().Truncate(observability.AppInvocationBucketWidth)
+		if strings.Contains(provider, rowKeySeparator) || strings.Contains(bucket.Operation, rowKeySeparator) {
+			return fmt.Errorf("write app invocation buckets: provider and operation must not contain the row key separator")
+		}
+		start := bucket.Start.UTC().Truncate(core.AppInvocationBucketWidth)
 		rec := idb.Record{
 			"id": strings.Join([]string{
 				writer.InstanceID, writer.BootID, provider, bucket.Operation, fmt.Sprint(start.Unix()),
@@ -114,7 +119,7 @@ func (s *AppInvocationStatsService) WriteBuckets(
 type recentInvocationJSON struct {
 	ID        uint64    `json:"id"`
 	Operation string    `json:"operation"`
-	Outcome   string    `json:"outcome"`
+	Failed    bool      `json:"failed"`
 	Status    int       `json:"status"`
 	DurationN int64     `json:"duration_ns"`
 	Timestamp time.Time `json:"timestamp"`
@@ -123,9 +128,9 @@ type recentInvocationJSON struct {
 // WriteRecent replaces the writer's recent-invocation list for one app.
 func (s *AppInvocationStatsService) WriteRecent(
 	ctx context.Context,
-	writer observability.AppInvocationWriter,
+	writer core.AppInvocationWriter,
 	provider string,
-	records []observability.InvocationRecord,
+	records []core.AppRecentInvocation,
 ) error {
 	if s == nil {
 		return fmt.Errorf("write recent invocations: service is not configured")
@@ -137,12 +142,15 @@ func (s *AppInvocationStatsService) WriteRecent(
 	if provider == "" {
 		return fmt.Errorf("write recent invocations: provider is required")
 	}
+	if strings.Contains(provider, rowKeySeparator) {
+		return fmt.Errorf("write recent invocations: provider must not contain the row key separator")
+	}
 	encoded := make([]recentInvocationJSON, 0, len(records))
 	for _, record := range records {
 		encoded = append(encoded, recentInvocationJSON{
 			ID:        record.ID,
 			Operation: record.Operation,
-			Outcome:   string(record.Outcome),
+			Failed:    record.Failed,
 			Status:    record.Status,
 			DurationN: int64(record.Duration),
 			Timestamp: record.Timestamp.UTC(),
@@ -169,8 +177,8 @@ func (s *AppInvocationStatsService) AppInvocationStats(
 	provider string,
 	since time.Time,
 	recentLimit int,
-) (observability.AppInvocationSummary, error) {
-	var summary observability.AppInvocationSummary
+) (core.AppInvocationSummary, error) {
+	var summary core.AppInvocationSummary
 	if s == nil {
 		return summary, fmt.Errorf("app invocation stats: service is not configured")
 	}
@@ -178,7 +186,8 @@ func (s *AppInvocationStatsService) AppInvocationStats(
 	if provider == "" {
 		return summary, fmt.Errorf("app invocation stats: provider is required")
 	}
-	since = since.UTC().Truncate(observability.AppInvocationBucketWidth)
+	since = since.UTC().Truncate(core.AppInvocationBucketWidth)
+	summary.Since = since
 
 	query := idb.Bound(
 		[]any{provider, since},
@@ -191,12 +200,12 @@ func (s *AppInvocationStatsService) AppInvocationStats(
 		return summary, fmt.Errorf("app invocation stats: list buckets: %w", err)
 	}
 	instances := map[string]struct{}{}
-	byOperation := map[string]*observability.AppInvocationOperationSummary{}
+	byOperation := map[string]*core.AppInvocationOperationSummary{}
 	for _, rec := range recs {
 		operation := recString(rec, "operation")
 		row := byOperation[operation]
 		if row == nil {
-			row = &observability.AppInvocationOperationSummary{Operation: operation}
+			row = &core.AppInvocationOperationSummary{Operation: operation}
 			byOperation[operation] = row
 		}
 		requests := int64(recordInt(rec, "requests"))
@@ -216,7 +225,7 @@ func (s *AppInvocationStatsService) AppInvocationStats(
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	summary.Operations = make([]observability.AppInvocationOperationSummary, 0, len(names))
+	summary.Operations = make([]core.AppInvocationOperationSummary, 0, len(names))
 	for _, name := range names {
 		summary.Operations = append(summary.Operations, *byOperation[name])
 	}
@@ -226,29 +235,32 @@ func (s *AppInvocationStatsService) AppInvocationStats(
 		if err != nil {
 			return summary, fmt.Errorf("app invocation stats: list recent invocations: %w", err)
 		}
-		summary.Recent = mergeRecentInvocations(recentRecs, since, recentLimit)
+		summary.Recent, err = mergeRecentInvocations(recentRecs, since, recentLimit)
+		if err != nil {
+			return summary, fmt.Errorf("app invocation stats: %w", err)
+		}
 	}
 	return summary, nil
 }
 
 // mergeRecentInvocations merges every writer's list, newest first. Writers
 // number their records independently, so ids are reassigned to stay unique.
-func mergeRecentInvocations(recs []idb.Record, since time.Time, limit int) []observability.InvocationRecord {
-	var merged []observability.InvocationRecord
+func mergeRecentInvocations(recs []idb.Record, since time.Time, limit int) ([]core.AppRecentInvocation, error) {
+	var merged []core.AppRecentInvocation
 	for _, rec := range recs {
 		var items []recentInvocationJSON
 		if raw := recJSON(rec, "records"); len(raw) > 0 {
-			_ = json.Unmarshal(raw, &items)
+			if err := json.Unmarshal(raw, &items); err != nil {
+				return nil, fmt.Errorf("decode recent invocations %q: %w", recString(rec, "id"), err)
+			}
 		}
-		provider := recString(rec, "provider")
 		for _, item := range items {
 			if item.Timestamp.Before(since) {
 				continue
 			}
-			merged = append(merged, observability.InvocationRecord{
-				Provider:  provider,
+			merged = append(merged, core.AppRecentInvocation{
 				Operation: item.Operation,
-				Outcome:   observability.InvocationOutcome(item.Outcome),
+				Failed:    item.Failed,
 				Status:    item.Status,
 				Duration:  time.Duration(item.DurationN),
 				Timestamp: item.Timestamp,
@@ -262,13 +274,14 @@ func mergeRecentInvocations(recs []idb.Record, since time.Time, limit int) []obs
 	for i := range merged {
 		merged[i].ID = uint64(i + 1)
 	}
-	return merged
+	return merged, nil
 }
 
-// PruneBefore deletes buckets and recent lists last written before the cutoff.
-func (s *AppInvocationStatsService) PruneBefore(ctx context.Context, cutoff time.Time) error {
+// PruneBefore deletes buckets and recent lists last written before the cutoff
+// with one range delete per store, and returns how many rows it removed.
+func (s *AppInvocationStatsService) PruneBefore(ctx context.Context, cutoff time.Time) (int, error) {
 	if s == nil || s.db == nil {
-		return fmt.Errorf("prune app invocation stats: service is not configured")
+		return 0, fmt.Errorf("prune app invocation stats: service is not configured")
 	}
 	cutoff = cutoff.UTC()
 	tx, err := s.db.Transaction(
@@ -278,7 +291,7 @@ func (s *AppInvocationStatsService) PruneBefore(ctx context.Context, cutoff time
 		idb.TransactionOptions{},
 	)
 	if err != nil {
-		return fmt.Errorf("prune app invocation stats: begin transaction: %w", err)
+		return 0, fmt.Errorf("prune app invocation stats: begin transaction: %w", err)
 	}
 	committed := false
 	defer func() {
@@ -286,34 +299,20 @@ func (s *AppInvocationStatsService) PruneBefore(ctx context.Context, cutoff time
 			_ = tx.Abort(context.WithoutCancel(ctx))
 		}
 	}()
-	if err := pruneStore(ctx, tx.ObjectStore(StoreAppInvocationBuckets), "by_bucket_start", cutoff); err != nil {
-		return fmt.Errorf("prune app invocation stats: buckets: %w", err)
+	expired := idb.UpperBound(cutoff, true)
+	buckets, err := tx.ObjectStore(StoreAppInvocationBuckets).Index("by_bucket_start").Delete(ctx, expired)
+	if err != nil {
+		return 0, fmt.Errorf("prune app invocation stats: buckets: %w", err)
 	}
-	if err := pruneStore(ctx, tx.ObjectStore(StoreAppRecentInvocations), "by_updated_at", cutoff); err != nil {
-		return fmt.Errorf("prune app invocation stats: recent invocations: %w", err)
+	recents, err := tx.ObjectStore(StoreAppRecentInvocations).Index("by_updated_at").Delete(ctx, expired)
+	if err != nil {
+		return 0, fmt.Errorf("prune app invocation stats: recent invocations: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("prune app invocation stats: commit: %w", err)
+		return 0, fmt.Errorf("prune app invocation stats: commit: %w", err)
 	}
 	committed = true
-	return nil
-}
-
-func pruneStore(ctx context.Context, store idb.TransactionObjectStore, index string, cutoff time.Time) error {
-	recs, err := store.Index(index).GetAll(ctx, idb.UpperBound(cutoff, true))
-	if err != nil {
-		return err
-	}
-	for _, rec := range recs {
-		id := recString(rec, "id")
-		if id == "" {
-			continue
-		}
-		if err := store.Delete(ctx, id); err != nil && !errors.Is(err, idb.ErrNotFound) {
-			return err
-		}
-	}
-	return nil
+	return int(buckets + recents), nil
 }
 
 func recordInt64(rec idb.Record, key string) int64 {

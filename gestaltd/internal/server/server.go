@@ -153,7 +153,7 @@ type Server struct {
 	invoker                       invocation.Invoker
 	pluginInvoker                 invocation.Invoker
 	invocationRecords             observability.InvocationRecordReader
-	appInvocationStats            observability.AppInvocationStatsSource
+	appInvocationStats            core.AppInvocationStatsSource
 	appPrompts                    map[string][]appPromptInfo
 	apiRouteTimeout               time.Duration
 	defaultConnection             map[string]string
@@ -265,7 +265,7 @@ type Config struct {
 	Invoker                       invocation.Invoker
 	AppInvocation                 invocation.Invoker
 	InvocationRecords             observability.InvocationRecordReader
-	AppInvocationStats            observability.AppInvocationStatsSource
+	AppInvocationStats            core.AppInvocationStatsSource
 	DefaultConnection             map[string]string
 	CatalogConnection             map[string]string
 	MCPConnection                 map[string]string

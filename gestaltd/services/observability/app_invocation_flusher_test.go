@@ -7,25 +7,27 @@ import (
 	"testing"
 	"time"
 
+	"github.com/valon-technologies/gestalt/server/core"
 	"github.com/valon-technologies/gestalt/server/services/observability"
 )
 
 type recordingSink struct {
 	mu          sync.Mutex
-	buckets     map[string]observability.AppInvocationBucket
-	recent      map[string][]observability.InvocationRecord
+	buckets     map[string]core.AppInvocationBucket
+	recent      map[string][]core.AppRecentInvocation
 	pruned      []time.Time
+	failPrune   error
 	failBuckets error
 }
 
 func newRecordingSink() *recordingSink {
 	return &recordingSink{
-		buckets: map[string]observability.AppInvocationBucket{},
-		recent:  map[string][]observability.InvocationRecord{},
+		buckets: map[string]core.AppInvocationBucket{},
+		recent:  map[string][]core.AppRecentInvocation{},
 	}
 }
 
-func (s *recordingSink) WriteBuckets(_ context.Context, _ observability.AppInvocationWriter, buckets []observability.AppInvocationBucket) error {
+func (s *recordingSink) WriteBuckets(_ context.Context, _ core.AppInvocationWriter, buckets []core.AppInvocationBucket) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failBuckets != nil {
@@ -37,18 +39,21 @@ func (s *recordingSink) WriteBuckets(_ context.Context, _ observability.AppInvoc
 	return nil
 }
 
-func (s *recordingSink) WriteRecent(_ context.Context, _ observability.AppInvocationWriter, provider string, records []observability.InvocationRecord) error {
+func (s *recordingSink) WriteRecent(_ context.Context, _ core.AppInvocationWriter, provider string, records []core.AppRecentInvocation) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.recent[provider] = records
 	return nil
 }
 
-func (s *recordingSink) PruneBefore(_ context.Context, cutoff time.Time) error {
+func (s *recordingSink) PruneBefore(_ context.Context, cutoff time.Time) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.failPrune != nil {
+		return 0, s.failPrune
+	}
 	s.pruned = append(s.pruned, cutoff)
-	return nil
+	return 0, nil
 }
 
 func (s *recordingSink) total() (requests, errs int64) {
@@ -73,12 +78,12 @@ func record(provider, operation string, outcome observability.InvocationOutcome,
 }
 
 func newFlusher(acc *observability.AppInvocationAccumulator, recent observability.InvocationRecordReader, sink *recordingSink) *observability.AppInvocationFlusher {
-	return &observability.AppInvocationFlusher{
+	return observability.NewAppInvocationFlusher(observability.AppInvocationFlusherConfig{
 		Accumulator: acc,
 		Recent:      recent,
 		Sink:        sink,
-		Writer:      observability.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"},
-	}
+		Writer:      core.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"},
+	})
 }
 
 func TestFlusherPublishesCumulativeBucketsAndRecentList(t *testing.T) {
@@ -163,12 +168,12 @@ func TestAccumulatorKeepsInvocationsRecordedDuringAFlush(t *testing.T) {
 func TestAccumulatorSeparatesBucketsAndAppsAndOperations(t *testing.T) {
 	t.Parallel()
 
-	clock := time.Now().UTC().Truncate(observability.AppInvocationBucketWidth)
+	clock := time.Now().UTC().Truncate(core.AppInvocationBucketWidth)
 	acc := observability.NewAppInvocationAccumulatorWithClock(func() time.Time { return clock })
 	acc.RecordInvocation(record("billing", "list", observability.InvocationPassed, clock))
 	acc.RecordInvocation(record("billing", "get", observability.InvocationPassed, clock))
 	acc.RecordInvocation(record("other", "list", observability.InvocationPassed, clock))
-	clock = clock.Add(observability.AppInvocationBucketWidth)
+	clock = clock.Add(core.AppInvocationBucketWidth)
 	acc.RecordInvocation(record("billing", "list", observability.InvocationPassed, clock))
 
 	if got := len(acc.Pending().Buckets); got != 4 {
@@ -179,7 +184,7 @@ func TestAccumulatorSeparatesBucketsAndAppsAndOperations(t *testing.T) {
 func TestAccumulatorCountsALongRunningInvocationWhereItCompletes(t *testing.T) {
 	t.Parallel()
 
-	clock := time.Now().UTC().Truncate(observability.AppInvocationBucketWidth)
+	clock := time.Now().UTC().Truncate(core.AppInvocationBucketWidth)
 	acc := observability.NewAppInvocationAccumulatorWithClock(func() time.Time { return clock })
 	started := clock
 	acc.RecordInvocation(record("billing", "list", observability.InvocationPassed, started))
@@ -200,13 +205,49 @@ func TestFlusherStopPublishesWhatIsStillPending(t *testing.T) {
 
 	acc := observability.NewAppInvocationAccumulator()
 	sink := newRecordingSink()
-	flusher := newFlusher(acc, nil, sink)
-	flusher.Interval = time.Hour
+	flusher := observability.NewAppInvocationFlusher(observability.AppInvocationFlusherConfig{
+		Accumulator: acc,
+		Sink:        sink,
+		Writer:      core.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"},
+		Interval:    time.Hour,
+	})
 	flusher.Start(context.Background())
 	acc.RecordInvocation(record("billing", "list", observability.InvocationPassed, time.Now()))
 
 	flusher.Stop()
 	if requests, _ := sink.total(); requests != 1 {
 		t.Fatalf("requests = %d after Stop, want the final flush to publish 1", requests)
+	}
+}
+
+func TestFlusherPruneFailureDoesNotFailFlushAndRetriesNextTick(t *testing.T) {
+	t.Parallel()
+
+	sink := newRecordingSink()
+	sink.failPrune = errors.New("datastore down")
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	flusher := observability.NewAppInvocationFlusher(observability.AppInvocationFlusherConfig{
+		Accumulator: observability.NewAppInvocationAccumulator(),
+		Sink:        sink,
+		Writer:      core.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"},
+		Retention:   48 * time.Hour,
+		Now:         func() time.Time { return now },
+	})
+	if err := flusher.FlushOnce(context.Background()); err != nil {
+		t.Fatalf("flush must not report a prune failure: %v", err)
+	}
+	flusher.PruneIfDue(context.Background())
+	if len(sink.pruned) != 0 {
+		t.Fatalf("pruned = %v, want none while the sink fails", sink.pruned)
+	}
+
+	sink.failPrune = nil
+	flusher.PruneIfDue(context.Background())
+	if len(sink.pruned) != 1 || !sink.pruned[0].Equal(now.Add(-48*time.Hour)) {
+		t.Fatalf("pruned = %v, want one prune at now-48h after the retry", sink.pruned)
+	}
+	flusher.PruneIfDue(context.Background())
+	if len(sink.pruned) != 1 {
+		t.Fatalf("pruned = %v, want no second prune before the next quarter of retention", sink.pruned)
 	}
 }

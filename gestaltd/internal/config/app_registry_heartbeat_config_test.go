@@ -91,3 +91,36 @@ func assertAppRegistryDuration(t *testing.T, name string, load func() (time.Dura
 		t.Fatalf("%s = %v, want %v", name, got, want)
 	}
 }
+
+func TestServerAppStatsConfigDefaultsAndValidation(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := Load(mustWriteConfigFile(t, "server:\n  appStats:\n    flushInterval: 30s\n    retention: 48h\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	assertAppRegistryDuration(t, "flush interval", cfg.Server.AppStats.FlushIntervalDuration, 30*time.Second)
+	assertAppRegistryDuration(t, "retention", cfg.Server.AppStats.RetentionDuration, 48*time.Hour)
+
+	cfg, err = Load(mustWriteConfigFile(t, "server:\n  appStats: {}\n"))
+	if err != nil {
+		t.Fatalf("Load defaults: %v", err)
+	}
+	assertAppRegistryDuration(t, "default flush interval", cfg.Server.AppStats.FlushIntervalDuration, DefaultAppStatsFlushInterval)
+	assertAppRegistryDuration(t, "default retention", cfg.Server.AppStats.RetentionDuration, DefaultAppStatsRetention)
+
+	for _, tc := range []struct{ name, config, wantErr string }{
+		{"interval positive", "flushInterval: 0s", "flushInterval"},
+		{"interval invalid", "flushInterval: soon", "flushInterval"},
+		{"retention covers the window", "retention: 12h", "retention must be at least"},
+	} {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := Load(mustWriteConfigFile(t, "server:\n  appStats:\n    "+tc.config+"\n"))
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("Load error = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}

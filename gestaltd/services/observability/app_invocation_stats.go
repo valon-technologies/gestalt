@@ -1,17 +1,15 @@
 package observability
 
 import (
-	"context"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/valon-technologies/gestalt/server/core"
 )
 
 const (
-	// AppInvocationBucketWidth is the time resolution of persisted per-app
-	// request statistics.
-	AppInvocationBucketWidth = 5 * time.Minute
 	// DefaultAppInvocationWindow is the default span a statistics query covers.
 	DefaultAppInvocationWindow = 24 * time.Hour
 	// DefaultAppInvocationRetention is how long persisted buckets are kept.
@@ -23,59 +21,6 @@ const (
 	DefaultAppInvocationRecentLimit = 32
 )
 
-// AppInvocationWriter identifies the process publishing statistics. Every
-// stored row has exactly one writer, so a writer can overwrite its own rows
-// with cumulative values and no two processes ever update the same row.
-// BootID is unique per process start, so a restarted instance cannot overwrite
-// the rows its previous process wrote.
-type AppInvocationWriter struct {
-	InstanceID string
-	BootID     string
-}
-
-// AppInvocationBucket is one writer's request tally for one app operation in
-// one time bucket.
-type AppInvocationBucket struct {
-	Provider    string
-	Operation   string
-	Start       time.Time
-	Requests    int64
-	Errors      int64
-	DurationSum time.Duration
-}
-
-// AppInvocationOperationSummary is the fleet-wide tally of one operation.
-type AppInvocationOperationSummary struct {
-	Operation   string
-	Requests    int64
-	Errors      int64
-	DurationSum time.Duration
-}
-
-// AppInvocationSummary is the fleet-wide view of one app over a window.
-type AppInvocationSummary struct {
-	Requests    int64
-	Errors      int64
-	DurationSum time.Duration
-	Operations  []AppInvocationOperationSummary
-	// Recent is merged across servers, newest first.
-	Recent []InvocationRecord
-	// Instances is how many distinct servers recorded requests in the window.
-	Instances int
-}
-
-// AppInvocationStatsSink persists statistics published by one process.
-type AppInvocationStatsSink interface {
-	WriteBuckets(ctx context.Context, writer AppInvocationWriter, buckets []AppInvocationBucket) error
-	WriteRecent(ctx context.Context, writer AppInvocationWriter, provider string, records []InvocationRecord) error
-	PruneBefore(ctx context.Context, cutoff time.Time) error
-}
-
-// AppInvocationStatsSource reads statistics published by every process.
-type AppInvocationStatsSource interface {
-	AppInvocationStats(ctx context.Context, provider string, since time.Time, recentLimit int) (AppInvocationSummary, error)
-}
-
 type appInvocationBucketKey struct {
 	provider  string
 	operation string
@@ -83,7 +28,7 @@ type appInvocationBucketKey struct {
 }
 
 type accumulatedBucket struct {
-	bucket  AppInvocationBucket
+	bucket  core.AppInvocationBucket
 	version uint64
 	flushed uint64
 }
@@ -109,7 +54,7 @@ func NewAppInvocationAccumulator() *AppInvocationAccumulator {
 // current time from now.
 func NewAppInvocationAccumulatorWithClock(now func() time.Time) *AppInvocationAccumulator {
 	return &AppInvocationAccumulator{
-		width:       AppInvocationBucketWidth,
+		width:       core.AppInvocationBucketWidth,
 		buckets:     make(map[appInvocationBucketKey]*accumulatedBucket),
 		recentDirty: make(map[string]uint64),
 		now:         now,
@@ -129,7 +74,7 @@ func (a *AppInvocationAccumulator) RecordInvocation(record InvocationRecord) {
 	defer a.mu.Unlock()
 	entry := a.buckets[key]
 	if entry == nil {
-		entry = &accumulatedBucket{bucket: AppInvocationBucket{
+		entry = &accumulatedBucket{bucket: core.AppInvocationBucket{
 			Provider:  provider,
 			Operation: operation,
 			Start:     start,
@@ -150,7 +95,7 @@ func (a *AppInvocationAccumulator) RecordInvocation(record InvocationRecord) {
 // successful flush. Committing it clears only the changes it contains, so
 // invocations recorded while the flush was in flight stay pending.
 type AppInvocationPending struct {
-	Buckets         []AppInvocationBucket
+	Buckets         []core.AppInvocationBucket
 	RecentProviders []string
 
 	versions        map[appInvocationBucketKey]uint64

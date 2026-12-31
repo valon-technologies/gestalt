@@ -254,8 +254,12 @@ func run(ctx context.Context, cfg *config.Config, result *bootstrap.Result, gest
 	if heartbeatWriter != nil {
 		defer heartbeatWriter.Stop()
 	}
-	if flusher := startAppInvocationStatsFlusher(ctx, result); flusher != nil {
-		defer flusher.Stop()
+	statsFlusher, err := startAppInvocationStatsFlusher(ctx, cfg, result)
+	if err != nil {
+		return err
+	}
+	if statsFlusher != nil {
+		defer statsFlusher.Stop()
 	}
 	recoveryObserver, err := startAppRegistryRecoveryObserver(ctx, cfg, result)
 	if err != nil {
@@ -782,7 +786,7 @@ func startAppRegistryHeartbeatWriter(
 
 // appInvocationStatsSource returns the fleet-wide statistics reader, or nil
 // when the shared datastore is not available.
-func appInvocationStatsSource(result *bootstrap.Result) observability.AppInvocationStatsSource {
+func appInvocationStatsSource(result *bootstrap.Result) core.AppInvocationStatsSource {
 	if result == nil || result.Services == nil || result.Services.AppInvocationStats == nil {
 		return nil
 	}
@@ -793,24 +797,35 @@ func appInvocationStatsSource(result *bootstrap.Result) observability.AppInvocat
 // to the shared datastore so any server can report for the whole fleet.
 func startAppInvocationStatsFlusher(
 	ctx context.Context,
+	cfg *config.Config,
 	result *bootstrap.Result,
-) *observability.AppInvocationFlusher {
-	if result == nil || result.Services == nil ||
+) (*observability.AppInvocationFlusher, error) {
+	if cfg == nil || result == nil || result.Services == nil ||
 		result.Services.AppInvocationStats == nil ||
 		result.InvocationStats == nil {
-		return nil
+		return nil, nil
 	}
-	flusher := &observability.AppInvocationFlusher{
+	interval, err := cfg.Server.AppStats.FlushIntervalDuration()
+	if err != nil {
+		return nil, fmt.Errorf("server.appStats.flushInterval: %w", err)
+	}
+	retention, err := cfg.Server.AppStats.RetentionDuration()
+	if err != nil {
+		return nil, fmt.Errorf("server.appStats.retention: %w", err)
+	}
+	flusher := observability.NewAppInvocationFlusher(observability.AppInvocationFlusherConfig{
 		Accumulator: result.InvocationStats,
 		Recent:      result.InvocationRecords,
 		Sink:        result.Services.AppInvocationStats,
-		Writer: observability.AppInvocationWriter{
+		Writer: core.AppInvocationWriter{
 			InstanceID: appregistry.ResolveInstanceID(),
 			BootID:     newBootID(),
 		},
-	}
+		Interval:  interval,
+		Retention: retention,
+	})
 	flusher.Start(ctx)
-	return flusher
+	return flusher, nil
 }
 
 // newBootID identifies this process start, so a restarted instance never

@@ -10,6 +10,7 @@ import (
 	dto "github.com/prometheus/client_model/go"
 	"github.com/prometheus/common/expfmt"
 	"github.com/prometheus/common/model"
+	"github.com/valon-technologies/gestalt/server/core"
 	"github.com/valon-technologies/gestalt/server/services/observability"
 )
 
@@ -48,7 +49,7 @@ type appAdminMetricsResponse struct {
 	RecentRequests       []appAdminRequestSample   `json:"recentRequests"`
 	// Scope says whose traffic the numbers cover: every server ("fleet") or
 	// only the one that answered ("instance").
-	Scope string `json:"scope"`
+	Scope appMetricsScope `json:"scope"`
 	// WindowSeconds is the span fleet statistics cover; zero for instance scope,
 	// which counts since the process started.
 	WindowSeconds int64 `json:"windowSeconds,omitempty"`
@@ -56,9 +57,11 @@ type appAdminMetricsResponse struct {
 	InstancesReporting int `json:"instancesReporting,omitempty"`
 }
 
+type appMetricsScope string
+
 const (
-	appMetricsScopeFleet    = "fleet"
-	appMetricsScopeInstance = "instance"
+	appMetricsScopeFleet    appMetricsScope = "fleet"
+	appMetricsScopeInstance appMetricsScope = "instance"
 )
 
 type appAdminRequestSample struct {
@@ -68,6 +71,57 @@ type appAdminRequestSample struct {
 	Status     int                             `json:"status"`
 	DurationMs float64                         `json:"durationMs"`
 	Timestamp  time.Time                       `json:"timestamp"`
+}
+
+func newAppAdminRequestSample(
+	id uint64, operation string, failed bool, status int, duration time.Duration, at time.Time,
+) appAdminRequestSample {
+	outcome := observability.InvocationPassed
+	if failed {
+		outcome = observability.InvocationFailed
+	}
+	return appAdminRequestSample{
+		ID:         id,
+		Operation:  operation,
+		Outcome:    outcome,
+		Status:     status,
+		DurationMs: float64(duration) / float64(time.Millisecond),
+		Timestamp:  at,
+	}
+}
+
+// fleetAppMetricsResponse maps the fleet-wide summary into the same response
+// shape the per-process view uses. WindowSeconds is the span the summary
+// really covers, which can exceed the requested window by up to one bucket.
+func fleetAppMetricsResponse(app string, summary core.AppInvocationSummary, now time.Time) appAdminMetricsResponse {
+	response := appAdminMetricsResponse{
+		App:                  app,
+		Available:            true,
+		Requests:             float64(summary.Requests),
+		Errors:               float64(summary.Errors),
+		DurationSecondsSum:   summary.DurationSum.Seconds(),
+		DurationSecondsCount: float64(summary.Requests),
+		Operations:           make([]appAdminOperationMetric, 0, len(summary.Operations)),
+		RecentRequests:       make([]appAdminRequestSample, 0, len(summary.Recent)),
+		Scope:                appMetricsScopeFleet,
+		WindowSeconds:        int64(now.Sub(summary.Since) / time.Second),
+		InstancesReporting:   summary.Instances,
+	}
+	for _, op := range summary.Operations {
+		response.Operations = append(response.Operations, appAdminOperationMetric{
+			Operation:            op.Operation,
+			Requests:             float64(op.Requests),
+			Errors:               float64(op.Errors),
+			DurationSecondsSum:   op.DurationSum.Seconds(),
+			DurationSecondsCount: float64(op.Requests),
+		})
+	}
+	for _, record := range summary.Recent {
+		response.RecentRequests = append(response.RecentRequests, newAppAdminRequestSample(
+			record.ID, record.Operation, record.Failed, record.Status, record.Duration, record.Timestamp,
+		))
+	}
+	return response
 }
 
 func parsePrometheus(text string) ([]prometheusSample, error) {

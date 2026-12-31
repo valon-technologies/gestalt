@@ -4,12 +4,14 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/valon-technologies/gestalt/server/core"
 	"github.com/valon-technologies/gestalt/server/internal/server"
 	"github.com/valon-technologies/gestalt/server/internal/testutil"
 	proto "github.com/valon-technologies/gestalt/server/rpc/protov1/v1"
@@ -418,12 +420,12 @@ func TestAppAdminMetricsReportsTheWholeFleetNotOnlyTheAnsweringServer(t *testing
 				Status: http.StatusInternalServerError, Duration: 300 * time.Millisecond, Timestamp: now,
 			})
 		}
-		flusher := &observability.AppInvocationFlusher{
+		flusher := observability.NewAppInvocationFlusher(observability.AppInvocationFlusherConfig{
 			Accumulator: acc,
 			Recent:      store,
 			Sink:        stats,
-			Writer:      observability.AppInvocationWriter{InstanceID: instance, BootID: "boot-1"},
-		}
+			Writer:      core.AppInvocationWriter{InstanceID: instance, BootID: "boot-1"},
+		})
 		if err := flusher.FlushOnce(context.Background()); err != nil {
 			t.Fatalf("flush %s: %v", instance, err)
 		}
@@ -468,8 +470,11 @@ func TestAppAdminMetricsReportsTheWholeFleetNotOnlyTheAnsweringServer(t *testing
 	if err := json.Unmarshal(body, &payload); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if payload.Scope != "fleet" || payload.WindowSeconds != int64(24*60*60) || payload.InstancesReporting != 2 {
-		t.Fatalf("scope=%q window=%d instances=%d, want fleet over 24h from 2 servers", payload.Scope, payload.WindowSeconds, payload.InstancesReporting)
+	// The first bucket is counted whole, so the window is 24h plus under one bucket.
+	day := int64(24 * 60 * 60)
+	bucket := int64(core.AppInvocationBucketWidth / time.Second)
+	if payload.Scope != "fleet" || payload.WindowSeconds < day || payload.WindowSeconds >= day+bucket || payload.InstancesReporting != 2 {
+		t.Fatalf("scope=%q window=%d instances=%d, want fleet over 24h (+<1 bucket) from 2 servers", payload.Scope, payload.WindowSeconds, payload.InstancesReporting)
 	}
 	if payload.Requests != 6 || payload.Errors != 1 {
 		t.Fatalf("requests=%v errors=%v, want the sum 6 and 1", payload.Requests, payload.Errors)
@@ -523,5 +528,53 @@ func TestAppAdminMetricsWithoutFleetStoreReportsInstanceScope(t *testing.T) {
 	}
 	if payload.Scope != "instance" {
 		t.Fatalf("scope = %q, want instance when no fleet store is configured", payload.Scope)
+	}
+}
+
+type failingAppStatsSource struct{}
+
+func (failingAppStatsSource) AppInvocationStats(context.Context, string, time.Time, int) (core.AppInvocationSummary, error) {
+	return core.AppInvocationSummary{}, errors.New("datastore unavailable")
+}
+
+func TestAppAdminMetricsFallsBackToInstanceScopeWhenFleetStoreFails(t *testing.T) {
+	t.Parallel()
+
+	adminID := principal.UserSubjectID(testCanonicalAdminUserID)
+	authz := &serverTestAuthorizationProvider{
+		relationships: []*proto.Relationship{
+			testAuthorizationRelationship(adminID, "admin", "app", "g-issues"),
+		},
+	}
+	ts := newTestServer(t, func(cfg *server.Config) {
+		cfg.Auth = authStubWithSessionTokenIntrospect("alice-token", adminID, "")
+		cfg.Authorization = authz
+		cfg.AppDefs = appAdminTestAppDefs()
+		cfg.AppInvocationStats = failingAppStatsSource{}
+		cfg.PrometheusMetrics = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("gestaltd_operation_count_total{gestalt_provider=\"g-issues\",gestalt_operation=\"list\"} 4\n"))
+		})
+	})
+	testutil.CloseOnCleanup(t, ts)
+
+	request, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/v1/apps/g-issues/admin/metrics", nil)
+	request.Header.Set("Authorization", "Bearer alice-token")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatalf("GET metrics: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200 from the per-process fallback", response.StatusCode)
+	}
+	var payload struct {
+		Scope    string  `json:"scope"`
+		Requests float64 `json:"requests"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if payload.Scope != "instance" || payload.Requests != 4 {
+		t.Fatalf("scope=%q requests=%v, want instance scope with this server's 4 requests", payload.Scope, payload.Requests)
 	}
 }

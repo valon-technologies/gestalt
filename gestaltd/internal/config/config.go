@@ -2023,6 +2023,7 @@ type ServerConfig struct {
 	Admin         AdminConfig              `yaml:"admin,omitempty"`
 	UserLookup    UserLookupConfig         `yaml:"userLookup,omitempty"`
 	AppRegistry   ServerAppRegistryConfig  `yaml:"appRegistry,omitempty"`
+	AppStats      ServerAppStatsConfig     `yaml:"appStats,omitempty"`
 	AutoActivate  *bool                    `yaml:"autoActivate,omitempty"`
 	// PromoteSharedStateOnActivate gates whether POST /activate may promote
 	// shared gestaltd source-version and rollout coordination state. When
@@ -2072,6 +2073,33 @@ func (c UIReadinessConfig) RecheckIntervalDuration() (time.Duration, error) {
 		return 0, nil
 	}
 	return time.ParseDuration(raw)
+}
+
+// ServerAppStatsConfig tunes how each server publishes per-app request
+// statistics to the shared datastore.
+type ServerAppStatsConfig struct {
+	// FlushInterval is how often a server publishes its unflushed statistics.
+	// Omission defaults to DefaultAppStatsFlushInterval.
+	FlushInterval string `yaml:"flushInterval,omitempty"`
+	// Retention is how long published statistics are kept before they are
+	// pruned. It must cover the 24h query window. Omission defaults to
+	// DefaultAppStatsRetention.
+	Retention string `yaml:"retention,omitempty"`
+}
+
+const DefaultAppStatsFlushInterval = 15 * time.Second
+const DefaultAppStatsRetention = 72 * time.Hour
+
+// AppStatsMinRetention is the shortest retention that still covers the 24h
+// window the app metrics endpoint reports.
+const AppStatsMinRetention = 24 * time.Hour
+
+func (c ServerAppStatsConfig) FlushIntervalDuration() (time.Duration, error) {
+	return appRegistryDuration(c.FlushInterval, DefaultAppStatsFlushInterval)
+}
+
+func (c ServerAppStatsConfig) RetentionDuration() (time.Duration, error) {
+	return appRegistryDuration(c.Retention, DefaultAppStatsRetention)
 }
 
 // TODO(app-registry-step-9): Remove this temporary rollout configuration after step 9 is complete.

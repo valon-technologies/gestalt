@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/valon-technologies/gestalt/server/core"
 	"github.com/valon-technologies/gestalt/server/internal/testutil"
 	"github.com/valon-technologies/gestalt/server/services/observability"
 )
@@ -14,18 +15,18 @@ func TestAppInvocationStatsSumsEveryWriter(t *testing.T) {
 
 	ctx := context.Background()
 	svc := testutil.NewStubServices(t).AppInvocationStats
-	start := time.Now().UTC().Truncate(observability.AppInvocationBucketWidth)
-	a := observability.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"}
-	b := observability.AppInvocationWriter{InstanceID: "replica-b", BootID: "boot-1"}
+	start := time.Now().UTC().Truncate(core.AppInvocationBucketWidth)
+	a := core.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"}
+	b := core.AppInvocationWriter{InstanceID: "replica-b", BootID: "boot-1"}
 
-	if err := svc.WriteBuckets(ctx, a, []observability.AppInvocationBucket{
+	if err := svc.WriteBuckets(ctx, a, []core.AppInvocationBucket{
 		{Provider: "billing", Operation: "invoices.list", Start: start, Requests: 3, Errors: 1, DurationSum: 300 * time.Millisecond},
 		{Provider: "billing", Operation: "invoices.get", Start: start, Requests: 2, DurationSum: 100 * time.Millisecond},
 		{Provider: "other-app", Operation: "x", Start: start, Requests: 99},
 	}); err != nil {
 		t.Fatalf("write a: %v", err)
 	}
-	if err := svc.WriteBuckets(ctx, b, []observability.AppInvocationBucket{
+	if err := svc.WriteBuckets(ctx, b, []core.AppInvocationBucket{
 		{Provider: "billing", Operation: "invoices.list", Start: start, Requests: 4, Errors: 2, DurationSum: 400 * time.Millisecond},
 	}); err != nil {
 		t.Fatalf("write b: %v", err)
@@ -52,11 +53,11 @@ func TestAppInvocationStatsRewriteIsCumulativeNotAdditive(t *testing.T) {
 
 	ctx := context.Background()
 	svc := testutil.NewStubServices(t).AppInvocationStats
-	start := time.Now().UTC().Truncate(observability.AppInvocationBucketWidth)
-	writer := observability.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"}
+	start := time.Now().UTC().Truncate(core.AppInvocationBucketWidth)
+	writer := core.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"}
 
 	for _, requests := range []int64{2, 5} {
-		if err := svc.WriteBuckets(ctx, writer, []observability.AppInvocationBucket{
+		if err := svc.WriteBuckets(ctx, writer, []core.AppInvocationBucket{
 			{Provider: "billing", Operation: "invoices.list", Start: start, Requests: requests},
 		}); err != nil {
 			t.Fatalf("write: %v", err)
@@ -76,16 +77,16 @@ func TestAppInvocationStatsRestartKeepsPreviousProcessCounts(t *testing.T) {
 
 	ctx := context.Background()
 	svc := testutil.NewStubServices(t).AppInvocationStats
-	start := time.Now().UTC().Truncate(observability.AppInvocationBucketWidth)
-	before := observability.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"}
-	after := observability.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-2"}
+	start := time.Now().UTC().Truncate(core.AppInvocationBucketWidth)
+	before := core.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"}
+	after := core.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-2"}
 
-	if err := svc.WriteBuckets(ctx, before, []observability.AppInvocationBucket{
+	if err := svc.WriteBuckets(ctx, before, []core.AppInvocationBucket{
 		{Provider: "billing", Operation: "invoices.list", Start: start, Requests: 6},
 	}); err != nil {
 		t.Fatalf("write before restart: %v", err)
 	}
-	if err := svc.WriteBuckets(ctx, after, []observability.AppInvocationBucket{
+	if err := svc.WriteBuckets(ctx, after, []core.AppInvocationBucket{
 		{Provider: "billing", Operation: "invoices.list", Start: start, Requests: 1},
 	}); err != nil {
 		t.Fatalf("write after restart: %v", err)
@@ -107,9 +108,9 @@ func TestAppInvocationStatsWindowExcludesOlderBuckets(t *testing.T) {
 
 	ctx := context.Background()
 	svc := testutil.NewStubServices(t).AppInvocationStats
-	now := time.Now().UTC().Truncate(observability.AppInvocationBucketWidth)
-	writer := observability.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"}
-	if err := svc.WriteBuckets(ctx, writer, []observability.AppInvocationBucket{
+	now := time.Now().UTC().Truncate(core.AppInvocationBucketWidth)
+	writer := core.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"}
+	if err := svc.WriteBuckets(ctx, writer, []core.AppInvocationBucket{
 		{Provider: "billing", Operation: "old", Start: now.Add(-48 * time.Hour), Requests: 10},
 		{Provider: "billing", Operation: "new", Start: now, Requests: 1},
 	}); err != nil {
@@ -130,17 +131,17 @@ func TestAppInvocationStatsMergesRecentAcrossWritersNewestFirst(t *testing.T) {
 	ctx := context.Background()
 	svc := testutil.NewStubServices(t).AppInvocationStats
 	base := time.Now().UTC().Truncate(time.Second)
-	a := observability.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"}
-	b := observability.AppInvocationWriter{InstanceID: "replica-b", BootID: "boot-1"}
+	a := core.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"}
+	b := core.AppInvocationWriter{InstanceID: "replica-b", BootID: "boot-1"}
 
-	if err := svc.WriteRecent(ctx, a, "billing", []observability.InvocationRecord{
-		{ID: 1, Operation: "a-old", Outcome: observability.InvocationPassed, Status: 200, Timestamp: base.Add(-3 * time.Second)},
-		{ID: 2, Operation: "a-new", Outcome: observability.InvocationFailed, Status: 500, Duration: time.Second, Timestamp: base.Add(-1 * time.Second)},
+	if err := svc.WriteRecent(ctx, a, "billing", []core.AppRecentInvocation{
+		{ID: 1, Operation: "a-old", Status: 200, Timestamp: base.Add(-3 * time.Second)},
+		{ID: 2, Operation: "a-new", Failed: true, Status: 500, Duration: time.Second, Timestamp: base.Add(-1 * time.Second)},
 	}); err != nil {
 		t.Fatalf("write recent a: %v", err)
 	}
-	if err := svc.WriteRecent(ctx, b, "billing", []observability.InvocationRecord{
-		{ID: 1, Operation: "b-mid", Outcome: observability.InvocationPassed, Status: 200, Timestamp: base.Add(-2 * time.Second)},
+	if err := svc.WriteRecent(ctx, b, "billing", []core.AppRecentInvocation{
+		{ID: 1, Operation: "b-mid", Status: 200, Timestamp: base.Add(-2 * time.Second)},
 	}); err != nil {
 		t.Fatalf("write recent b: %v", err)
 	}
@@ -155,7 +156,7 @@ func TestAppInvocationStatsMergesRecentAcrossWritersNewestFirst(t *testing.T) {
 	if got.Recent[0].ID == got.Recent[1].ID {
 		t.Fatalf("recent ids collide: %+v", got.Recent)
 	}
-	if got.Recent[0].Outcome != observability.InvocationFailed || got.Recent[0].Status != 500 || got.Recent[0].Duration != time.Second {
+	if !got.Recent[0].Failed || got.Recent[0].Status != 500 || got.Recent[0].Duration != time.Second {
 		t.Fatalf("recent[0] = %+v", got.Recent[0])
 	}
 }
@@ -165,16 +166,20 @@ func TestAppInvocationStatsPruneDropsExpiredRows(t *testing.T) {
 
 	ctx := context.Background()
 	svc := testutil.NewStubServices(t).AppInvocationStats
-	now := time.Now().UTC().Truncate(observability.AppInvocationBucketWidth)
-	writer := observability.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"}
-	if err := svc.WriteBuckets(ctx, writer, []observability.AppInvocationBucket{
+	now := time.Now().UTC().Truncate(core.AppInvocationBucketWidth)
+	writer := core.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"}
+	if err := svc.WriteBuckets(ctx, writer, []core.AppInvocationBucket{
 		{Provider: "billing", Operation: "old", Start: now.Add(-96 * time.Hour), Requests: 10},
 		{Provider: "billing", Operation: "new", Start: now, Requests: 1},
 	}); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	if err := svc.PruneBefore(ctx, now.Add(-observability.DefaultAppInvocationRetention)); err != nil {
+	pruned, err := svc.PruneBefore(ctx, now.Add(-observability.DefaultAppInvocationRetention))
+	if err != nil {
 		t.Fatalf("prune: %v", err)
+	}
+	if pruned != 1 {
+		t.Fatalf("pruned = %d, want 1", pruned)
 	}
 	got, err := svc.AppInvocationStats(ctx, "billing", now.Add(-200*time.Hour), 0)
 	if err != nil {
@@ -189,10 +194,38 @@ func TestAppInvocationStatsRequiresWriterIdentity(t *testing.T) {
 	t.Parallel()
 
 	svc := testutil.NewStubServices(t).AppInvocationStats
-	err := svc.WriteBuckets(context.Background(), observability.AppInvocationWriter{InstanceID: "replica-a"}, []observability.AppInvocationBucket{
+	err := svc.WriteBuckets(context.Background(), core.AppInvocationWriter{InstanceID: "replica-a"}, []core.AppInvocationBucket{
 		{Provider: "billing", Operation: "x", Start: time.Now(), Requests: 1},
 	})
 	if err == nil {
 		t.Fatal("expected an error for a writer without a boot id")
+	}
+}
+
+func TestAppInvocationStatsRejectsKeySeparatorInNames(t *testing.T) {
+	t.Parallel()
+
+	svc := testutil.NewStubServices(t).AppInvocationStats
+	writer := core.AppInvocationWriter{InstanceID: "replica-a", BootID: "boot-1"}
+	err := svc.WriteBuckets(context.Background(), writer, []core.AppInvocationBucket{
+		{Provider: "billing", Operation: "a\x1fb", Start: time.Now(), Requests: 1},
+	})
+	if err == nil {
+		t.Fatal("expected an error for an operation containing the row key separator")
+	}
+}
+
+func TestAppInvocationStatsReportsFirstBucketStart(t *testing.T) {
+	t.Parallel()
+
+	svc := testutil.NewStubServices(t).AppInvocationStats
+	since := time.Date(2026, 1, 1, 10, 7, 30, 0, time.UTC)
+	got, err := svc.AppInvocationStats(context.Background(), "billing", since, 0)
+	if err != nil {
+		t.Fatalf("stats: %v", err)
+	}
+	want := time.Date(2026, 1, 1, 10, 5, 0, 0, time.UTC)
+	if !got.Since.Equal(want) {
+		t.Fatalf("since = %v, want %v (the start of the first bucket covered)", got.Since, want)
 	}
 }

@@ -290,6 +290,16 @@ func validateServerAppRegistry(cfg *Config) error {
 	if _, err := cfg.Server.AppRegistry.HeartbeatRetentionDuration(); err != nil {
 		return fmt.Errorf("config validation: server.appRegistry.heartbeatRetention: %w", err)
 	}
+	if interval, err := cfg.Server.AppStats.FlushIntervalDuration(); err != nil {
+		return fmt.Errorf("config validation: server.appStats.flushInterval: %w", err)
+	} else if interval <= 0 {
+		return fmt.Errorf("config validation: server.appStats.flushInterval must be positive")
+	}
+	if retention, err := cfg.Server.AppStats.RetentionDuration(); err != nil {
+		return fmt.Errorf("config validation: server.appStats.retention: %w", err)
+	} else if retention < AppStatsMinRetention {
+		return fmt.Errorf("config validation: server.appStats.retention must be at least %s", AppStatsMinRetention)
+	}
 	cfg.Server.AppRegistry.RolloutMode = AppRegistryRolloutMode(strings.TrimSpace(string(cfg.Server.AppRegistry.RolloutMode)))
 	if cfg.Server.AppRegistry.RolloutMode == "" {
 		cfg.Server.AppRegistry.RolloutMode = AppRegistryRolloutModeEnrollment

@@ -311,14 +311,24 @@ them. Each server tallies its own completed invocations in five-minute buckets
 and publishes the changed buckets to the datastore every 15 seconds and on
 shutdown. The endpoint sums every server's buckets over the last 24 hours, so
 any server can answer for the whole fleet and a restart does not reset the
-totals. Buckets are kept for 72 hours.
+totals. Buckets are kept for 72 hours. Both intervals are configurable:
+
+```yaml
+server:
+  appStats:
+    flushInterval: 15s # how often each server publishes
+    retention: 72h     # how long published rows are kept; at least 24h
+```
+
+If the shared datastore cannot be read, the endpoint answers with this
+server's own numbers and reports `instance` scope instead of failing.
 
 The response says what it covers:
 
 | Field | Meaning |
 | --- | --- |
 | `scope` | `fleet` when read from the shared datastore. `instance` when no shared datastore is configured: the numbers then come from this process's Prometheus counters and in-memory list, and reset when it restarts. |
-| `windowSeconds` | The span the fleet totals cover. Omitted for `instance` scope. |
+| `windowSeconds` | The span the fleet totals cover: 24 hours plus up to one five-minute bucket, because the first bucket is counted whole. Omitted for `instance` scope. |
 | `instancesReporting` | How many servers recorded requests in the window. Omitted for `instance` scope. |
 
 Each server writes only its own rows, so servers never contend and a repeated

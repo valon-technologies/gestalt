@@ -94,84 +94,59 @@ func (s *Server) getAppAdminMetrics(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "app is required")
 		return
 	}
-	if s.appInvocationStats != nil {
-		s.writeFleetAppMetrics(w, r, appName)
+	if response, ok := s.fleetAppMetrics(r, appName); ok {
+		writeJSON(w, http.StatusOK, response)
 		return
 	}
-	body, status, _, ok := s.scrapePrometheus(r)
-	if !ok {
-		writeError(w, http.StatusServiceUnavailable, "prometheus metrics are unavailable because telemetry metrics are disabled")
+	response, status, message := s.instanceAppMetrics(r, appName)
+	if message != "" {
+		writeError(w, status, message)
 		return
-	}
-	if status != http.StatusOK {
-		writeError(w, http.StatusServiceUnavailable, "prometheus metrics are unavailable because the metrics scrape failed")
-		return
-	}
-	parsed, err := parsePrometheus(string(body))
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "prometheus metrics are unavailable because the metrics scrape could not be parsed")
-		return
-	}
-	samples := samplesForProvider(parsed, appName)
-	response := summarizeAppMetrics(appName, samples)
-	if s.invocationRecords != nil {
-		for _, record := range s.invocationRecords.RecentInvocations(appName, 32) {
-			response.RecentRequests = append(response.RecentRequests, appAdminRequestSample{
-				ID:         record.ID,
-				Operation:  record.Operation,
-				Outcome:    record.Outcome,
-				Status:     record.Status,
-				DurationMs: float64(record.Duration) / float64(time.Millisecond),
-				Timestamp:  record.Timestamp,
-			})
-		}
 	}
 	writeJSON(w, http.StatusOK, response)
 }
 
-// writeFleetAppMetrics answers from the shared store, so the numbers cover
-// every server instead of only the one handling this request.
-func (s *Server) writeFleetAppMetrics(w http.ResponseWriter, r *http.Request, appName string) {
-	window := observability.DefaultAppInvocationWindow
+// fleetAppMetrics answers from the shared store, so the numbers cover every
+// server instead of only the one handling this request. It reports false when
+// there is no shared store or it cannot be read, and the caller then serves
+// this server's own numbers, labelled with instance scope.
+func (s *Server) fleetAppMetrics(r *http.Request, appName string) (appAdminMetricsResponse, bool) {
+	if s.appInvocationStats == nil {
+		return appAdminMetricsResponse{}, false
+	}
+	now := time.Now()
 	summary, err := s.appInvocationStats.AppInvocationStats(
-		r.Context(), appName, time.Now().Add(-window), observability.DefaultAppInvocationRecentLimit,
+		r.Context(), appName, now.Add(-observability.DefaultAppInvocationWindow), observability.DefaultAppInvocationRecentLimit,
 	)
 	if err != nil {
-		slog.Error("app invocation stats read failed", "app", appName, "error", err)
-		writeError(w, http.StatusServiceUnavailable, "app request statistics are unavailable")
-		return
+		slog.Warn("app invocation stats read failed; serving this server's statistics", "app", appName, "error", err)
+		return appAdminMetricsResponse{}, false
 	}
-	response := appAdminMetricsResponse{
-		App:                  appName,
-		Available:            true,
-		Requests:             float64(summary.Requests),
-		Errors:               float64(summary.Errors),
-		DurationSecondsSum:   summary.DurationSum.Seconds(),
-		DurationSecondsCount: float64(summary.Requests),
-		Operations:           make([]appAdminOperationMetric, 0, len(summary.Operations)),
-		RecentRequests:       make([]appAdminRequestSample, 0, len(summary.Recent)),
-		Scope:                appMetricsScopeFleet,
-		WindowSeconds:        int64(window / time.Second),
-		InstancesReporting:   summary.Instances,
+	return fleetAppMetricsResponse(appName, summary, now), true
+}
+
+// instanceAppMetrics builds the per-process view from the Prometheus registry
+// and the in-memory recent-request list. A non-empty message is a failure.
+func (s *Server) instanceAppMetrics(r *http.Request, appName string) (response appAdminMetricsResponse, status int, message string) {
+	body, scrapeStatus, _, ok := s.scrapePrometheus(r)
+	if !ok {
+		return response, http.StatusServiceUnavailable, "prometheus metrics are unavailable because telemetry metrics are disabled"
 	}
-	for _, op := range summary.Operations {
-		response.Operations = append(response.Operations, appAdminOperationMetric{
-			Operation:            op.Operation,
-			Requests:             float64(op.Requests),
-			Errors:               float64(op.Errors),
-			DurationSecondsSum:   op.DurationSum.Seconds(),
-			DurationSecondsCount: float64(op.Requests),
-		})
+	if scrapeStatus != http.StatusOK {
+		return response, http.StatusServiceUnavailable, "prometheus metrics are unavailable because the metrics scrape failed"
 	}
-	for _, record := range summary.Recent {
-		response.RecentRequests = append(response.RecentRequests, appAdminRequestSample{
-			ID:         record.ID,
-			Operation:  record.Operation,
-			Outcome:    record.Outcome,
-			Status:     record.Status,
-			DurationMs: float64(record.Duration) / float64(time.Millisecond),
-			Timestamp:  record.Timestamp,
-		})
+	parsed, err := parsePrometheus(string(body))
+	if err != nil {
+		return response, http.StatusServiceUnavailable, "prometheus metrics are unavailable because the metrics scrape could not be parsed"
 	}
-	writeJSON(w, http.StatusOK, response)
+	response = summarizeAppMetrics(appName, samplesForProvider(parsed, appName))
+	if s.invocationRecords != nil {
+		for _, record := range s.invocationRecords.RecentInvocations(appName, observability.DefaultAppInvocationRecentLimit) {
+			response.RecentRequests = append(response.RecentRequests, newAppAdminRequestSample(
+				record.ID, record.Operation, record.Outcome == observability.InvocationFailed,
+				record.Status, record.Duration, record.Timestamp,
+			))
+		}
+	}
+	return response, http.StatusOK, ""
 }
